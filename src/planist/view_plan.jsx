@@ -3087,10 +3087,23 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
       });
     });
 
-    const finalSemesters = new Set(['1', '2', '3', '4', '5', '6', '7', '8']);
-    availableSemesters.forEach((semester) => finalSemesters.add(semester));
+    savedPlans.forEach((entry) => {
+      getPlannerSemesters(parsePlanVariantKey(entry.planKey).semester).forEach((semester) => {
+        availableSemesters.add(semester);
+      });
+    });
 
-    const baseSemesters = [...finalSemesters].sort((a, b) => Number(a) - Number(b));
+    // W widoku wygenerowanego planu pokazujemy tylko semestry, dla których
+    // istnieje wariant planu. Dzięki temu nie można wybrać semestru, który
+    // nigdy nie został wygenerowany. W trybie planu ręcznego pozostawiamy
+    // wszystkie semestry, ponieważ plan można utworzyć na żądanie.
+    if (manualPlanId) {
+      ['1', '2', '3', '4', '5', '6', '7', '8'].forEach((semester) => {
+        availableSemesters.add(semester);
+      });
+    }
+
+    const baseSemesters = [...availableSemesters].sort((a, b) => Number(a) - Number(b));
 
     const specializationSemesters = [...semesterSpecializationOptions]
       .sort((a, b) => {
@@ -3122,7 +3135,7 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
     });
 
     return [...baseSemesters, ...specializationSemesters];
-  }, [allPlanKeys]);
+  }, [allPlanKeys, savedPlans, manualPlanId]);
 
   const semesterSelectOptions = useMemo(() => semesterOptions.filter((option) => option !== 'all'), [semesterOptions]);
 
@@ -3177,19 +3190,20 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
     savedPlans.forEach((entry) => {
       getPlannerSemesters(parsePlanVariantKey(entry.planKey).semester).forEach((semester) => availableSemesters.add(semester));
     });
-    semesterSelectOptions
-      .filter((option) => /^\d+$/.test(option))
-      .forEach((semester) => availableSemesters.add(semester));
     return [...availableSemesters].sort((left, right) => Number(left) - Number(right));
-  }, [allPlanKeys, savedPlans, semesterSelectOptions]);
-  const visibleSemesterOptions = savedSemesterOptions.length > 0 ? savedSemesterOptions : semesterSelectOptions;
+  }, [allPlanKeys, savedPlans]);
+  // Lista semestrów widoczna w selektorze. W trybie planu ręcznego pokazujemy
+  // wszystkie semestry (plan można utworzyć na żądanie), a w widoku
+  // wygenerowanego planu wyłącznie te, które faktycznie istnieją.
+  const numericSemesterOptions = semesterSelectOptions.filter((option) => /^\d+$/.test(option));
+  const visibleSemesterOptions = manualPlanId ? numericSemesterOptions : savedSemesterOptions;
 
   const semesterFilterValue = useMemo(() => {
     return resolveSemesterFilterValue(selectedSemesterFilter, semesterOptions);
   }, [selectedSemesterFilter, semesterOptions]);
 
-  if (!selectedSemesterFilter || selectedSemesterFilter === 'all') {
-    setSelectedSemesterFilter(semesterSelectOptions[0] || '1');
+  if (visibleSemesterOptions.length > 0 && (!selectedSemesterFilter || selectedSemesterFilter === 'all')) {
+    setSelectedSemesterFilter(visibleSemesterOptions[0]);
   }
   if (!studyModeOptions.includes(selectedStudyModeFilter)) {
     setSelectedStudyModeFilter(studyModeOptions[0]);
@@ -3227,7 +3241,7 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
     });
   }, [allPlanKeys, semesterFilterValue, selectedStudyModeFilter]);
 
-  if (semesterFilterValue !== selectedSemesterFilter) {
+  if (visibleSemesterOptions.length > 0 && semesterFilterValue !== selectedSemesterFilter) {
     setSelectedSemesterFilter(semesterFilterValue);
   }
 

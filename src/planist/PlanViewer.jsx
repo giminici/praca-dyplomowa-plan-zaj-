@@ -8,6 +8,8 @@ import {
 } from './dayOverrides.js';
 import { getObjectiveSummary } from './objectiveReport.js';
 import { getPlanWeekNumber } from '../public/guestPlanWeeks.js';
+import PlanExportControls from '../shared/PlanExportControls.jsx';
+import PlanMobileAgenda from '../shared/PlanMobileAgenda.jsx';
 import {
     getDropPreviewPosition,
     getDropStartTime,
@@ -42,7 +44,7 @@ const stringToHslColor = (str, s = 60, l = 55) => {
 };
 
 // Komponent do renderowania siatki planu
-const PlanGrid = ({ planData, studyMode, columnWidths = {}, activeDays = [], isEditable = false, onMoveEntry, weekNumber = null }) => {
+const PlanGrid = ({ planData, studyMode, columnWidths = {}, activeDays = [], isEditable = false, onMoveEntry, weekNumber = null, mobileAgenda = false }) => {
     const days = useMemo(() => {
         let defaultDays;
         if (isEditable) {
@@ -277,7 +279,7 @@ const PlanGrid = ({ planData, studyMode, columnWidths = {}, activeDays = [], isE
     return (
         <>
             {isEditable && <p className="plan-edit-status" role="status">{moveStatus || 'Przeciągnij zajęcia na wolne pole planu.'}</p>}
-            <div className="schedule-wrapper" style={{ '--slot-height': `${slotHeight}px` }}>
+            <div className={`schedule-wrapper${mobileAgenda ? ' schedule-wrapper--mobile-agenda' : ''}`} style={{ '--slot-height': `${slotHeight}px` }}>
                 <table className="schedule-table">
                     <thead>
                         <tr>
@@ -421,6 +423,7 @@ const PlanGrid = ({ planData, studyMode, columnWidths = {}, activeDays = [], isE
                     </tbody>
                 </table>
             </div>
+            {mobileAgenda && <PlanMobileAgenda entries={planData} />}
         </>
     );
 };
@@ -435,6 +438,11 @@ function PlanViewer({
     dayOverrideId = undefined,
     showVariantSelector = true,
     generationStatistics = null,
+    showExport = false,
+    exportFileNameBase = 'plan_zajec',
+    exportCalendarName = 'Plan zajęć',
+    printTitle = '',
+    mobileAgenda = false,
 }) {
     const normalizeStudyModeProp = (mode) => {
         const value = String(mode || '').trim().toUpperCase();
@@ -624,6 +632,24 @@ function PlanViewer({
                 </div>
             )}
 
+            {showExport && currentVariant && (
+                <>
+                    <div className="plan-print-header">
+                        <h2>{printTitle || 'Plan zajęć'}</h2>
+                        <p>
+                            {currentVariant.label}
+                            {' • wygenerowano '}
+                            {new Date().toLocaleDateString('pl-PL')}
+                        </p>
+                    </div>
+                    <PlanExportControls
+                        entries={expandedPlan}
+                        calendarName={`${exportCalendarName}${currentVariant.label ? ` — ${currentVariant.label}` : ''}`}
+                        fileName={`${exportFileNameBase}_${currentVariant.key}`}
+                    />
+                </>
+            )}
+
             {isEditable && currentVariant && typeof onAddDayOverride === 'function' && (
                 <form onSubmit={handleAddDayOverride} className="form-row" style={{ alignItems: 'end', marginTop: '1rem', gap: '12px', display: 'flex', flexWrap: 'wrap' }}>
                     <label>
@@ -763,6 +789,7 @@ function PlanViewer({
                     isEditable={isEditable}
                     onMoveEntry={onMoveEntry}
                     weekNumber={weekNumber}
+                    mobileAgenda={mobileAgenda}
                 />
             ) : (
                 <p>Wybierz wariant, aby zobaczyć plan.</p>

@@ -153,7 +153,14 @@ function ViewGroups({ user }) {
                                     <p>Nie jesteś przypisany/a do żadnych zajęć w opublikowanym planie.</p>
                                 </div>
                             ) : (
-                                <PlanViewer plansData={plansData} />
+                                <PlanViewer
+                                    plansData={plansData}
+                                    showExport
+                                    mobileAgenda
+                                    exportFileNameBase={`plan_zajec_student_${user?.login || user?.id || 'student'}`}
+                                    exportCalendarName={`Plan zajęć — ${user?.login || 'student'}`}
+                                    printTitle={`Plan zajęć — ${user?.login || 'student'}`}
+                                />
                             )}
                         </>
                     )}

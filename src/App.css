@@ -111,6 +111,47 @@ select {
   color-scheme: light;
 }
 
+.error-boundary {
+  max-width: 720px;
+  align-self: center;
+  margin: 48px auto;
+}
+
+.error-boundary-message {
+  margin: 0;
+  text-align: center;
+  color: #365265;
+  line-height: 1.55;
+}
+
+.error-boundary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.error-boundary-details {
+  border-top: 1px solid rgba(15, 41, 64, 0.12);
+  padding-top: 16px;
+  color: #7a1f1f;
+}
+
+.error-boundary-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.error-boundary-details pre {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 0.85rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
 .main button,
 .login-form button,
 .card-back-button,
@@ -4772,5 +4813,234 @@ select {
 
   .admin-import-dialog .admin-table {
     min-width: 660px;
+  }
+}
+
+/* Widok osobisty planu: eksport, agenda mobilna i druk */
+.plan-export-status {
+  flex: 1 1 100%;
+  color: #365265;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.plan-print-header {
+  display: none;
+}
+
+.plan-mobile-agenda {
+  display: none;
+  gap: 18px;
+}
+
+.plan-mobile-day {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-mobile-day h2 {
+  margin: 0;
+  color: #0f2940;
+  font-size: 1rem;
+}
+
+.plan-mobile-day ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-mobile-entry {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(15, 41, 64, 0.1);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.plan-mobile-entry-time {
+  flex: 0 0 92px;
+  color: #1c3759;
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.plan-mobile-entry-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.plan-mobile-entry-title {
+  color: #0f2940;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.plan-mobile-entry-details,
+.plan-mobile-entry-weeks {
+  color: #556a85;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .schedule-wrapper--mobile-agenda {
+    display: none;
+  }
+
+  .plan-mobile-agenda {
+    display: grid;
+  }
+
+  .plan-export-controls {
+    width: 100%;
+  }
+
+  .plan-export-controls button {
+    flex: 1 1 auto;
+  }
+}
+
+@page {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .student-plan-page,
+  .student-plan-card {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    gap: 8px !important;
+  }
+
+  .plan-label,
+  .plan-select,
+  .schedule-search-input,
+  .schedule-plan-selection,
+  .schedule-plan-selection-summary,
+  .plan-export-controls,
+  .plan-export-status,
+  .plan-mobile-agenda,
+  .stats-container,
+  .error-message,
+  .admin-form-actions,
+  .card-back-button,
+  .logout-button,
+  .student-menu-header,
+  .student-menu-accessibility {
+    display: none !important;
+  }
+
+  .plan-print-header {
+    display: block !important;
+    margin: 0 0 6px;
+  }
+
+  .plan-print-header h2 {
+    margin: 0;
+    color: #000000;
+    font-size: 12pt;
+  }
+
+  .plan-print-header p {
+    margin: 2px 0 0;
+    color: #333333;
+    font-size: 9pt;
+  }
+
+  .plan-header {
+    margin: 0 0 6px;
+  }
+
+  .plan-header h1 {
+    font-size: 14pt !important;
+  }
+
+  .schedule-wrapper,
+  .schedule-wrapper--mobile-agenda {
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    --slot-height: 11px !important;
+  }
+
+  .schedule-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    border-color: #7a8a99 !important;
+    box-shadow: none !important;
+    font-size: 0.5rem !important;
+    page-break-inside: auto;
+  }
+
+  .schedule-table thead th {
+    padding: 3px 2px !important;
+    font-size: 0.55rem !important;
+  }
+
+  .schedule-table tbody tr {
+    height: var(--slot-height) !important;
+    page-break-inside: avoid;
+  }
+
+  .schedule-table .time-cell,
+  .schedule-table th:first-child,
+  .schedule-table td:first-child {
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    padding: 0 3px !important;
+    font-size: 0.48rem !important;
+  }
+
+  .schedule-table .plan-cell-content {
+    padding: 2px !important;
+    gap: 2px !important;
+  }
+
+  .schedule-table .plan-block {
+    padding: 2px 4px !important;
+    border-radius: 3px !important;
+    box-shadow: none !important;
+    font-size: 0.45rem !important;
+  }
+
+  .schedule-table .plan-block-title {
+    font-size: 0.52rem !important;
+  }
+
+  .schedule-table .plan-block-details,
+  .plan-block .time-label,
+  .plan-occurrence-badge,
+  .group-badge {
+    font-size: 0.44rem !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

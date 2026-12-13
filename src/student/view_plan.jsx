@@ -5,6 +5,8 @@ import SchedulePlanSelection from '../shared/SchedulePlanSelection.jsx'
 import { scheduleMatchesSelection } from '../shared/schedulePlanSelectionUtils.js'
 import ScheduleSearchInput from '../shared/ScheduleSearchInput.jsx'
 import { scheduleEntryMatchesSearch } from '../shared/scheduleSearch.js'
+import PlanExportControls from '../shared/PlanExportControls.jsx'
+import PlanMobileAgenda from '../shared/PlanMobileAgenda.jsx'
 
 const dayMap = {
   'poniedziałek': 'monday', 'poniedzialek': 'monday', 'monday': 'monday',
@@ -348,6 +350,13 @@ function ViewPlan({ user }) {
               </label>
             </div>
           )}
+
+          <PlanExportControls
+            entries={filteredPlan}
+            calendarName={`Plan zajęć — ${user?.login || 'student'}${selection?.semester ? ` (semestr ${selection.semester})` : ''}`}
+            fileName={`plan_zajec_student_${user?.login || user?.id || 'student'}_semestr_${selection?.semester || 'wszystkie'}`}
+            disabled={!selection || schedule.length === 0}
+          />
         </div>
 
         <ScheduleSearchInput
@@ -382,7 +391,17 @@ function ViewPlan({ user }) {
         )}
 
         {!loading && !error && schedule.length > 0 && (
-          <div className="schedule-wrapper" style={{ ['--slots-count']: schedule.length, ['--hours-count']: Math.max(1, Math.ceil(schedule.length / 4)), ['--slot-height']: '32px' }}>
+          <>
+            <div className="plan-print-header">
+              <h2>{`Plan zajęć — ${user?.login || 'student'}`}</h2>
+              <p>
+                {selection?.semester ? `Semestr ${selection.semester} • ` : ''}
+                {studyMode === 'STAC' ? 'studia stacjonarne' : 'studia niestacjonarne'}
+                {' • wygenerowano '}
+                {new Date().toLocaleDateString('pl-PL')}
+              </p>
+            </div>
+            <div className="schedule-wrapper schedule-wrapper--mobile-agenda" style={{ ['--slots-count']: schedule.length, ['--hours-count']: Math.max(1, Math.ceil(schedule.length / 4)), ['--slot-height']: '32px' }}>
             <table className="schedule-table">
               <thead>
                 <tr>
@@ -460,7 +479,9 @@ function ViewPlan({ user }) {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+            <PlanMobileAgenda entries={filteredPlan} />
+          </>
         )}
 
       </div>

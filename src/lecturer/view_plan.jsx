@@ -5,6 +5,8 @@ import SchedulePlanSelection from '../shared/SchedulePlanSelection.jsx'
 import { scheduleMatchesSelection } from '../shared/schedulePlanSelectionUtils.js'
 import ScheduleSearchInput from '../shared/ScheduleSearchInput.jsx'
 import { scheduleEntryMatchesSearch } from '../shared/scheduleSearch.js'
+import PlanExportControls from '../shared/PlanExportControls.jsx'
+import PlanMobileAgenda from '../shared/PlanMobileAgenda.jsx'
 
 const dayMap = {
   poniedziałek: 'monday', poniedzialek: 'monday', monday: 'monday',
@@ -223,11 +225,12 @@ const buildGridRows = (entries, studyMode = 'STAC') => {
   return allRows
 }
 
-const ScheduleGrid = ({ schedule, studyMode = 'STAC' }) => {
+const ScheduleGrid = ({ schedule, studyMode = 'STAC', entries = [] }) => {
   const days = getDaysForStudyMode(studyMode)
 
   return (
-    <div className="schedule-wrapper" style={{ ['--slot-height']: '32px' }}>
+    <>
+    <div className="schedule-wrapper schedule-wrapper--mobile-agenda" style={{ ['--slot-height']: '32px' }}>
       <table className="schedule-table">
         <thead>
           <tr>
@@ -297,6 +300,8 @@ const ScheduleGrid = ({ schedule, studyMode = 'STAC' }) => {
         </tbody>
       </table>
     </div>
+    <PlanMobileAgenda entries={entries} />
+    </>
   )
 }
 
@@ -445,6 +450,13 @@ function ViewPlan({ user }) {
               </select>
             </label>
           )}
+
+          <PlanExportControls
+            entries={filteredEntries}
+            calendarName={`Plan zajęć — ${user?.login || 'wykładowca'}${selection?.semester ? ` (semestr ${selection.semester})` : ''}`}
+            fileName={`plan_zajec_wykladowca_${user?.login || user?.id || 'wykladowca'}_semestr_${selection?.semester || 'wszystkie'}`}
+            disabled={!selection || filteredEntries.length === 0}
+          />
         </div>
 
         <ScheduleSearchInput
@@ -476,7 +488,18 @@ function ViewPlan({ user }) {
         )}
 
         {!loading && !error && filteredEntries.length > 0 && (
-          <ScheduleGrid schedule={schedule} studyMode={studyMode} />
+          <>
+            <div className="plan-print-header">
+              <h2>{`Plan prowadzącego — ${user?.login || 'wykładowca'}`}</h2>
+              <p>
+                {selection?.semester ? `Semestr ${selection.semester} • ` : ''}
+                {studyMode === 'STAC' ? 'studia stacjonarne' : 'studia niestacjonarne'}
+                {' • wygenerowano '}
+                {new Date().toLocaleDateString('pl-PL')}
+              </p>
+            </div>
+            <ScheduleGrid schedule={schedule} studyMode={studyMode} entries={filteredEntries} />
+          </>
         )}
 
         <div className="admin-form-actions" style={{ marginTop: '20px' }}>
