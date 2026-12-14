@@ -11,7 +11,11 @@ const {
   getScheduledHardConstraintWeight,
 } = require('../common/generated-plan-hard-stats');
 const { getSemesterNumbers } = require('../common/utils');
-const { getCurrentPlanSelections } = require('../common/current-plan-selections');
+const {
+  getApprovedSelectionKeys,
+  getBlockedSelectionKeys,
+  getCurrentPlanSelections,
+} = require('../common/current-plan-selections');
 const {
   normalizePlanSpecialization,
   matchesManualPlanSpecialization,
@@ -38,6 +42,31 @@ const parseReportContent = (value) => {
   return JSON.parse(value);
 };
 
+// Wiersze planów wraz z decyzjami dyrektora. Publiczne widoki korzystają
+// wyłącznie z wariantów zatwierdzonych lub jawnie opublikowanych.
+const publicPlanRowsSql = `SELECT p.id_plan, p.data_utworzenia, p.selected_semesters, p.study_mode, p.opis,
+       r.zawartosc,
+       COALESCE((
+         SELECT jsonb_agg(jsonb_build_object('planKey', pr.plan_key, 'status', pr.status))
+         FROM plan_reviews pr
+         WHERE pr.plan_id = p.id_plan
+       ), '[]'::jsonb) AS reviews
+FROM plan p
+JOIN raport r ON r.plan_id_fk = p.id_plan
+ORDER BY p.data_utworzenia DESC, p.id_plan DESC`;
+
+const getPublicPlanRows = async (queryable) => {
+  const result = await queryable.query(publicPlanRowsSql);
+  return Array.isArray(result.rows) ? result.rows : [];
+};
+
+const getPublicCurrentSelections = (planRows, semesterFilter = 'all') => (
+  getCurrentPlanSelections(planRows, semesterFilter, {
+    approvedSelections: getApprovedSelectionKeys(planRows),
+    blockedSelections: getBlockedSelectionKeys(planRows),
+  })
+);
+
 const saveManualPlanReport = async (client, planId, report) => {
   await client.query(
     'UPDATE raport SET zawartosc = $2::jsonb WHERE plan_id_fk = $1',
@@ -45,6 +74,16 @@ const saveManualPlanReport = async (client, planId, report) => {
   );
   await client.query(
     'UPDATE plan SET data_utworzenia = CURRENT_TIMESTAMP WHERE id_plan = $1',
+    [planId]
+  );
+  // Każda zmiana zawartości planu wymaga ponownego zatwierdzenia, zanim
+  // wróci on do widoków studenta, wykładowcy i gościa.
+  await client.query(
+    `UPDATE plan_reviews
+     SET status = 'pending_review',
+         reviewed_by = NULL,
+         reviewed_at = NOW()
+     WHERE plan_id = $1 AND status = 'approved'`,
     [planId]
   );
 };
@@ -542,23 +581,53 @@ const matchesLecturerEntry = (entry, lecturerId, lecturerName, lecturerSurname) 
 
 router.get('/last', async (req, res) => {
   try {
-    // Pobierz zawartość ostatniego raportu z ostatniego wygenerowanego planu.
-    const lastReportRes = await pool.query(
-      `SELECT r.zawartosc, p.id_plan, p.selected_semesters, p.study_mode, p.data_utworzenia, p.opis
-       FROM raport r
-       JOIN plan p ON r.plan_id_fk = p.id_plan
-       ORDER BY p.data_utworzenia DESC, p.id_plan DESC
-       LIMIT 1`
-    );
+    const publishedOnly = req.query.publishedOnly === 'true';
+    let row;
+    let results;
 
-    if (lastReportRes.rows.length === 0) {
-      return res.json({ empty: true, results: {}, metadata: {} });
-    }
+    if (publishedOnly) {
+      // Widoki publiczne (student, gość) nie mogą zobaczyć planu, który nie
+      // został jeszcze zatwierdzony lub opublikowany.
+      const planRows = await getPublicPlanRows(pool);
+      const selections = getPublicCurrentSelections(planRows);
+      if (selections.length === 0) {
+        return res.json({ empty: true, results: {}, metadata: {} });
+      }
+      const latestSelection = [...selections].sort((left, right) => (
+        new Date(right.createdAt || 0) - new Date(left.createdAt || 0)
+        || Number(right.planId) - Number(left.planId)
+      ))[0];
+      const latestPlanId = Number(latestSelection.planId);
+      results = {};
+      selections.forEach((selection) => {
+        if (Number(selection.planId) !== latestPlanId) return;
+        const variant = selection.report?.results?.[selection.planKey];
+        if (variant) results[selection.planKey] = variant;
+      });
+      if (Object.keys(results).length === 0) {
+        return res.json({ empty: true, results: {}, metadata: {} });
+      }
+      row = planRows.find((item) => Number(item.id_plan) === latestPlanId) || {};
+    } else {
+      // Pobierz zawartość ostatniego raportu z ostatniego wygenerowanego planu.
+      const lastReportRes = await pool.query(
+        `SELECT r.zawartosc, p.id_plan, p.selected_semesters, p.study_mode, p.data_utworzenia, p.opis
+         FROM raport r
+         JOIN plan p ON r.plan_id_fk = p.id_plan
+         ORDER BY p.data_utworzenia DESC, p.id_plan DESC
+         LIMIT 1`
+      );
 
-    const row = lastReportRes.rows[0];
-    const reportContent = parseReportContent(row.zawartosc);
-    if (!reportContent || !reportContent.results || Object.keys(reportContent.results).length === 0) {
-      return res.json({ empty: true, results: {}, metadata: {} });
+      if (lastReportRes.rows.length === 0) {
+        return res.json({ empty: true, results: {}, metadata: {} });
+      }
+
+      row = lastReportRes.rows[0];
+      const reportContent = parseReportContent(row.zawartosc);
+      if (!reportContent || !reportContent.results || Object.keys(reportContent.results).length === 0) {
+        return res.json({ empty: true, results: {}, metadata: {} });
+      }
+      results = reportContent.results;
     }
 
     const overrideResult = await pool.query(
@@ -566,7 +635,7 @@ router.get('/last', async (req, res) => {
        FROM global_plan_day_overrides ORDER BY override_date`
     );
     res.json({
-      results: reportContent.results,
+      results,
       metadata: {
         id_plan: row.id_plan,
         selected_semesters: row.selected_semesters || [],
@@ -594,7 +663,7 @@ router.get('/student/:studentId', async (req, res) => {
   const idNum = parseInt(studentId, 10);
   const requestedPlanId = toSafeInteger(req.query.planId);
   const requestedPlanKey = typeof req.query.planKey === 'string' ? req.query.planKey : null;
-  const useCurrentSelections = req.query.currentOnly === 'true';
+  const usePublicCurrentPlan = !requestedPlanId && !requestedPlanKey;
   if (isNaN(idNum)) {
       return res.status(400).json({ error: 'Nieprawidłowy ID studenta' });
   }
@@ -615,17 +684,12 @@ router.get('/student/:studentId', async (req, res) => {
       const studentZajeciaIds = new Set(studentGroupsRes.rows.map(r => r.zajecia_id));
 
       let resultsToFilter = {};
-      if (useCurrentSelections) {
-        const reportsResult = await pool.query(
-          `SELECT p.id_plan, p.data_utworzenia, r.zawartosc
-           FROM plan p
-           JOIN raport r ON r.plan_id_fk = p.id_plan
-           ORDER BY p.data_utworzenia DESC, p.id_plan DESC`
-        );
+      if (usePublicCurrentPlan) {
+        const planRows = await getPublicPlanRows(pool);
         const requestedSemester = typeof req.query.semester === 'string' && /^[1-8]$/.test(req.query.semester)
           ? req.query.semester
           : 'all';
-        const selections = getCurrentPlanSelections(reportsResult.rows, requestedSemester);
+        const selections = getPublicCurrentSelections(planRows, requestedSemester);
         resultsToFilter = Object.fromEntries(new Map(selections.map((selection) => [
           selection.planKey,
           selection.report.results[selection.planKey],
@@ -746,12 +810,7 @@ const getLecturerPlanResult = async (lecturerId, requestedPlanId = null, request
          ORDER BY p.data_utworzenia DESC, p.id_plan DESC`,
         [requestedPlanId]
       )
-      : pool.query(
-        `SELECT p.id_plan, p.data_utworzenia, r.zawartosc
-         FROM plan p
-         JOIN raport r ON p.id_plan = r.plan_id_fk
-         ORDER BY p.data_utworzenia DESC, p.id_plan DESC`
-      ),
+      : getPublicPlanRows(pool).then((rows) => ({ rows })),
     pool.query('SELECT imie, nazwisko FROM wykladowca WHERE idwykladowca = $1 LIMIT 1', [lecturerId]),
   ]);
   if (planRes.rows.length === 0) return { error: 'Brak zapisanych planów', status: 404 };
@@ -766,7 +825,7 @@ const getLecturerPlanResult = async (lecturerId, requestedPlanId = null, request
       planKey: requestedPlanKey,
       report: parseReportContent(row.zawartosc),
     })).filter((selection) => !requestedPlanKey || selection.report.results?.[requestedPlanKey])
-    : getCurrentPlanSelections(planRes.rows, semester);
+    : getPublicCurrentSelections(planRes.rows, semester);
   if (selections.length === 0) return { results: {} };
 
   const reportContent = { results: {}, metadata: {} };
@@ -869,19 +928,24 @@ router.get('/lecturer/:lecturerId', async (req, res) => {
 
 router.get('/list', async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT p.id_plan, p.data_utworzenia, p.opis, r.zawartosc
-       FROM plan p
-       JOIN raport r ON p.id_plan = r.plan_id_fk
-       ORDER BY p.data_utworzenia DESC, p.id_plan DESC`
-    );
+    const publishedOnly = req.query.currentOnly === 'true' && req.query.publishedOnly === 'true';
+    const result = publishedOnly
+      ? { rows: await getPublicPlanRows(pool) }
+      : await pool.query(
+        `SELECT p.id_plan, p.data_utworzenia, p.opis, r.zawartosc
+         FROM plan p
+         JOIN raport r ON p.id_plan = r.plan_id_fk
+         ORDER BY p.data_utworzenia DESC, p.id_plan DESC`
+      );
 
     if (result.rows.length === 0) {
       return res.json([]);
     }
 
     const currentPlanValues = req.query.currentOnly === 'true'
-      ? new Set(getCurrentPlanSelections(result.rows).map((selection) => (
+      ? new Set((publishedOnly
+        ? getPublicCurrentSelections(result.rows)
+        : getCurrentPlanSelections(result.rows)).map((selection) => (
         `${selection.planId}|${selection.planKey}`
       )))
       : null;

@@ -1,8 +1,21 @@
 import React, { useMemo, useState } from 'react'
 
-export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, status }) {
-  const getLabel = (room) => room?.nazwa || room?.name || `Sala ${room?.id_sala ?? ''}`
+const getLabel = (room) => room?.nazwa || room?.name || `Sala ${room?.id_sala ?? ''}`
 
+const getSortValue = (room, key) => {
+  switch (key) {
+    case 'name':
+      return getLabel(room)
+    case 'building':
+      return room?.budynek || null
+    case 'limit':
+      return room?.limit_studentow != null ? room.limit_studentow : null
+    default:
+      return null
+  }
+}
+
+export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, status }) {
   const [filterText, setFilterText] = useState('')
 
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -16,19 +29,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
     })
   }
 
-
-  const getSortValue = (room, key) => {
-    switch (key) {
-      case 'name':
-        return getLabel(room)
-      case 'building':
-        return room?.budynek || null
-      case 'limit':
-        return room?.limit_studentow != null ? room.limit_studentow : null
-      default:
-        return null
-    }
-  }
 
   const sortedRooms = useMemo(() => {
     const text = filterText.trim().toLowerCase()
@@ -60,7 +60,7 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
       return Number.isFinite(n) ? n : null
     }
 
-    return [...rooms].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       const va = getSortValue(a, sortConfig.key)
       const vb = getSortValue(b, sortConfig.key)
 
@@ -75,7 +75,7 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
 
       return String(va).toLowerCase().localeCompare(String(vb).toLowerCase()) * dir
     })
-  }, [rooms, sortConfig])
+  }, [rooms, filterText, sortConfig])
 
   const SortHeader = ({ label, sortKey }) => {
     const isActive = sortConfig.key === sortKey
@@ -136,22 +136,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
                 onChange={(e) => setFilterText(e.target.value)}
                 style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
               />
-              <button
-                type="button"
-                onClick={() => setFilterText((t) => String(t))}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(15, 41, 64, 0.18)',
-                  cursor: 'pointer',
-                  background: '#0f2940',
-                  color: '#fff',
-                  fontWeight: 700,
-                  boxShadow: '0 10px 20px rgba(15, 41, 64, 0.08)',
-                }}
-              >
-                Szukaj
-              </button>
               <button
                 type="button"
                 onClick={() => setFilterText('')}

@@ -5044,3 +5044,149 @@ select {
     print-color-adjust: exact !important;
   }
 }
+
+/* Poczekalnia planów: zgłoszenie planisty i kolejka dyrektora */
+.plan-review-panel {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid rgba(79, 122, 159, 0.28);
+  border-radius: 18px;
+  background: #f6fbff;
+}
+
+.plan-review-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.plan-review-panel__header h2 {
+  margin: 0 0 0.35rem;
+  color: #0f2940;
+  font-size: 1.15rem;
+}
+
+.plan-review-panel__header p {
+  margin: 0;
+  max-width: 62ch;
+  color: #365265;
+  line-height: 1.5;
+}
+
+.plan-review-table {
+  min-width: 560px;
+}
+
+.plan-review-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.plan-review-status--pending_review {
+  background: #fff1cc;
+  color: #8a5a00;
+}
+
+.plan-review-status--approved {
+  background: #e7f7ea;
+  color: #166c2c;
+}
+
+.plan-review-status--revision_requested {
+  background: #ffe3e3;
+  color: #9b2c2c;
+}
+
+.plan-review-status--draft {
+  background: #e8eef4;
+  color: #365265;
+}
+
+.plan-review-comment-preview {
+  margin-top: 0.35rem;
+  color: #5a2a2a;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.plan-review-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  color: #0f2940;
+  font-weight: 600;
+}
+
+.plan-review-comment textarea {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(79, 122, 159, 0.35);
+  border-radius: 12px;
+  font: inherit;
+  resize: vertical;
+}
+
+.plan-review-submit {
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-radius: 10px;
+  background: #1d5f8a;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.plan-review-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.plan-review-queue-summary {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 12px;
+  background: #fff1cc;
+  color: #8a5a00;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .plan-review-panel {
+    padding: 1rem;
+  }
+
+  .plan-review-table {
+    min-width: 480px;
+  }
+}
+
+@media print {
+  .plan-review-panel,
+  .plan-review-queue-summary {
+    display: none !important;
+  }
+}
+
+.plan-review-refresh {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid rgba(79, 122, 159, 0.45);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1d5f8a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.plan-review-refresh:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

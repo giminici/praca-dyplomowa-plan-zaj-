@@ -48,7 +48,7 @@ function ViewPlan({ user }) {
 
   useEffect(() => {
     let active = true;
-    apiFetch('/plan/list?currentOnly=true')
+    apiFetch('/plan/list?currentOnly=true&publishedOnly=true')
       .then((availablePlans) => {
         if (active) setPlanList(Array.isArray(availablePlans) ? availablePlans : []);
       })
@@ -75,7 +75,7 @@ function ViewPlan({ user }) {
           currentOnly: 'true',
           semester: selection.semester,
         });
-        const studentUrl = studentId ? `/plan/student/${studentId}?${params}` : '/plan/last';
+        const studentUrl = studentId ? `/plan/student/${studentId}?${params}` : '/plan/last?publishedOnly=true';
         const data = await apiFetch(studentUrl);
         if (!active) return;
         const payload = data?.results || data?.plan || data || {};

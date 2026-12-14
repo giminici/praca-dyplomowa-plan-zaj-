@@ -25,6 +25,7 @@ import {
 import { calculateManualPlanMetrics } from './manualPlanMetrics.js';
 import { calculateManualPlanHours } from './manualPlanHours.js';
 import { getOptimizationStatusLabel } from './optimizationStatus.js';
+import PlanReviewPanel from './PlanReviewPanel.jsx';
 import {
   aggregateObjectiveReports,
   describeObjectiveBreakdownDetail,
@@ -220,6 +221,19 @@ const getWeekPatternLabel = (item) => {
     : '';
   const cycleLabel = item.cykl_tygodniowy === 'co_2_tygodnie' ? 'Co 2 tygodnie' : '';
   return [rangeLabel, cycleLabel].filter(Boolean).join(' · ');
+};
+
+const getSemesterSeasonLabel = (semester) => {
+  const semesterNumber = Number(String(semester || '').split('|')[0]);
+  if (!Number.isInteger(semesterNumber) || semesterNumber < 1) return '';
+  return semesterNumber % 2 === 0 ? 'letni' : 'zimowy';
+};
+
+const getCurrentAcademicYearLabel = () => {
+  const now = new Date();
+  return now.getMonth() >= 9
+    ? `${now.getFullYear()}/${now.getFullYear() + 1}`
+    : `${now.getFullYear() - 1}/${now.getFullYear()}`;
 };
 
 const getHeaderText = (semester, specializationAbbrev = '') => {
@@ -3384,6 +3398,37 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
     return options;
   })();
 
+  const loadedPlanMetadataId = plan?.metadata?.id_plan;
+  const reviewVariants = (() => {
+    if (manualPlanId) {
+      return manualPlanKey
+        ? [{ planId: manualPlanId, planKey: manualPlanKey, label: getPlanVariantLabel(manualPlanKey) }]
+        : [];
+    }
+    const loadedPlanId = loadedPlanMetadataId || (isEditing ? editingPlanId : null);
+    return allPlanKeys
+      .filter((key) => key && key !== 'Przedmioty wielosemestralne')
+      .map((key) => {
+        if (loadedPlanId) {
+          return { planId: loadedPlanId, planKey: key, label: getPlanVariantLabel(key) };
+        }
+        const matchingPlan = savedPlans
+          .filter((entry) => entry?.planId && entry.planKey === key)
+          .sort((left, right) => (
+            new Date(right.date || 0) - new Date(left.date || 0)
+            || Number(right.planId) - Number(left.planId)
+          ))[0];
+        if (matchingPlan) {
+          return { planId: matchingPlan.planId, planKey: key, label: getPlanVariantLabel(key) };
+        }
+        if (editingPlanId && selectedPlanKey === key) {
+          return { planId: editingPlanId, planKey: key, label: getPlanVariantLabel(key) };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  })();
+
   // Combined plan data logic
   const combinedPlanData = useMemo(() => {
     if (planKeys.length === 0) {
@@ -5131,6 +5176,18 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
     return 'Wszystkie pasujące warianty';
   })();
 
+  const planSubtitle = (() => {
+    const season = getSemesterSeasonLabel(semesterForHeader);
+    const parts = [
+      season ? `semestr ${season}` : '',
+      getCurrentAcademicYearLabel(),
+    ].filter(Boolean);
+    if (user?.login) {
+      parts.push(`${isPlanner ? 'Planista' : 'Użytkownik'}: ${user.login}`);
+    }
+    return parts.join(' • ');
+  })();
+
   return (
     <div className={`student-plan-page${isEditing ? ' student-plan-page--editing' : ''}`}>
       <div className="student-plan-card">
@@ -5139,12 +5196,14 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
             <div className="plan-label">📋 Plan zajęć</div>
             <h1>{getHeaderText(semesterForHeader, headerSpecializationAbbrev)}</h1>
             <p className="plan-subtitle">
-              semestr letni 2026/2027
-              {user?.login && ` • Wykładowca: ${user.login}`}
+              {planSubtitle}
             </p>
           </div>
           {/* Removed the tabs container as the filtering is now done via selects */}
         </div>
+        {isPlanner && isAnyPlanLoaded && hasPlanLoaded && (
+          <PlanReviewPanel variants={reviewVariants} />
+        )}
         {isAnyPlanLoaded && hasPlanLoaded && effectiveStats && (
           <div className="stats-container" style={{ marginTop: '1rem' }}>
             <h4>Wyniki optymalizacji:</h4>

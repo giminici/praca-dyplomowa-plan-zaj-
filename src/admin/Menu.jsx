@@ -568,7 +568,6 @@ function AdminMenu({ user, onLogout }) {
         hours: row.ilosc_godz?.toString() || '',
         lecturerId: row.wykladowca_id,
         semestr: row.semestr || '',
-        tryb: row.tryb || '',
         tryb: normalizeStudyModeValue(row.tryb || ''),
         kierunek: row.kierunek || 'INF+IDSI',
         specjalnosc: row.specjalnosc || '',
@@ -597,7 +596,6 @@ function AdminMenu({ user, onLogout }) {
     subjectId: row.przedmiot_id ?? null,
     subjectNameForDisplay: row.subject_name_for_display || row.subjectNameForDisplay || null,
     semestr: row.semestr_for_display || row.semestr || null,
-    tryb: row.tryb_for_display || row.tryb || null,
     tryb: normalizeStudyModeValue(row.tryb_for_display || row.tryb || null),
     specjalnosc: row.specjalnosc || null,
     wykladowcaId: row.wykladowca_id ?? null,
@@ -1860,11 +1858,11 @@ function AdminMenu({ user, onLogout }) {
     }
     if (activeView === 'plans') return <BrowsePlans onBack={() => setActiveView(null)} />
     if (activeView === 'directorPlans') {
-      if (!isDirector) {
+      if (!isDirector && !isMainAdministrator) {
         return (
           <div className="student-plan-card">
             <h1>Brak uprawnienia</h1>
-            <p>Tylko dyrektor może zatwierdzać harmonogramy.</p>
+            <p>Tylko dyrektor lub administrator może zatwierdzać harmonogramy.</p>
             <button type="button" onClick={() => setActiveView(null)}>Powrót do podsumowania</button>
           </div>
         );

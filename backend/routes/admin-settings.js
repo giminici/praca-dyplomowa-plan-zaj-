@@ -299,6 +299,7 @@ const requirePlanReviewAccess = (allowedRoles) => async (req, res, next) => {
       return res.status(403).json({ error: 'Nie masz uprawnień do odczytu lub zmiany decyzji harmonogramu.' });
     }
     req.reviewUserId = Number(account.user_id);
+    req.reviewRole = role;
     next();
   } catch (error) {
     next(error);
@@ -931,15 +932,21 @@ router.post('/plan-reviews', requirePlanReviewAccess([
   'admin',
   'administrator',
   'dyrektor',
+  'planista',
 ]), async (req, res, next) => {
   const planId = Number(req.body?.planId);
   const planKey = typeof req.body?.planKey === 'string' ? req.body.planKey.trim() : '';
   const status = req.body?.status;
   const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim() : '';
+  const isPlanner = req.reviewRole === 'planista';
   if (!Number.isSafeInteger(planId) || planId < 1 || !planKey || planKey.length > 200) {
     return res.status(400).json({ error: 'Wskaż prawidłowy wariant harmonogramu.' });
   }
-  if (!['approved', 'revision_requested'].includes(status)) {
+  if (isPlanner) {
+    if (status !== 'pending_review') {
+      return res.status(403).json({ error: 'Planista może jedynie przekazać plan do rozpatrzenia.' });
+    }
+  } else if (!['approved', 'revision_requested'].includes(status)) {
     return res.status(400).json({ error: 'Wybierz zatwierdzenie lub zwrot do poprawy.' });
   }
   if (status === 'revision_requested' && !comment) {
@@ -964,6 +971,31 @@ router.post('/plan-reviews', requirePlanReviewAccess([
     });
     if (!hasPlanVariant) {
       return res.status(404).json({ error: 'Nie znaleziono wybranego wariantu harmonogramu.' });
+    }
+
+    // Wariant przekazany do poczekalni lub cofnięty do poprawy nie może
+    // pozostać jawnie opublikowany. Publikacja wróci dopiero po zatwierdzeniu.
+    if (status !== 'approved') {
+      const scopes = parsedPlanKey.semesters.map((semester) => ({
+        semester,
+        studyMode: parsedPlanKey.studyMode,
+        specialization: parsedPlanKey.specialization,
+      }));
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await updatePublishedSelections(client, scopes);
+        await client.query('COMMIT');
+      } catch (publicationError) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (rollbackError) {
+          console.error('Nie udało się wycofać zmiany publikacji planu:', rollbackError);
+        }
+        throw publicationError;
+      } finally {
+        client.release();
+      }
     }
 
     const result = await pool.query(

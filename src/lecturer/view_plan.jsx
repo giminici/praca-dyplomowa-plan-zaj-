@@ -319,7 +319,7 @@ function ViewPlan({ user }) {
 
   useEffect(() => {
     let active = true
-    apiFetch('/plan/list?currentOnly=true')
+    apiFetch('/plan/list?currentOnly=true&publishedOnly=true')
       .then((availablePlans) => {
         if (active) setPlanList(Array.isArray(availablePlans) ? availablePlans : [])
       })

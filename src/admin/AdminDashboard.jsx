@@ -110,7 +110,7 @@ export default function AdminDashboard({
           </div>
         </div>
         <div className="admin-dashboard-actions">
-          {isDirector && <button type="button" onClick={() => onNavigate('directorPlans')}>Przeglądaj i zatwierdzaj harmonogramy</button>}
+          {(isDirector || isMainAdministrator) && <button type="button" onClick={() => onNavigate('directorPlans')}>Przeglądaj i zatwierdzaj harmonogramy</button>}
           {isMainAdministrator && <button type="button" onClick={() => onNavigate('settings')}>Ustawienia systemu i kopie zapasowe</button>}
           {permissions.includes('users') && <button type="button" onClick={() => onNavigate('users')}>Zarządzaj kontami</button>}
           {permissions.includes('reports') && <button type="button" onClick={() => onNavigate('reports')}>Raporty i eksport</button>}

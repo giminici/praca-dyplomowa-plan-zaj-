@@ -52,7 +52,7 @@ function ViewGroups({ user }) {
                 // warianty semestru, do którego student jest przypisany.
                 if (user?.rok_semestr) {
                     try {
-                        const lastData = await apiFetch('/plan/last');
+                        const lastData = await apiFetch('/plan/last?publishedOnly=true');
                         if (lastData) {
                             const payload = lastData?.plan || lastData?.results || lastData || {};
                             const semMatch = String(user.rok_semestr).match(/(\d+)$/);

@@ -4,8 +4,26 @@ import { apiFetch } from '../api';
 import '../App.css';
 
 const reviewStatusLabels = {
-  approved: 'Zatwierdzony',
+  pending_review: 'W poczekalni — oczekuje na rozpatrzenie',
+  approved: 'Zatwierdzony — widoczny w planach',
   revision_requested: 'Cofnięty do poprawy',
+};
+
+const reviewStatusPriority = {
+  pending_review: 0,
+  revision_requested: 1,
+  '': 2,
+  approved: 3,
+};
+
+const getReviewStatusLabel = (status) => reviewStatusLabels[status] || 'Wersja robocza — niewysłana';
+
+const getPlanReview = (plan, reviews) => {
+  const [, ...keyParts] = plan.value.split('|');
+  const key = keyParts.join('|');
+  return reviews.find((review) => (
+    Number(review.planId) === Number(plan.planId) && review.planKey === key
+  ));
 };
 
 function DirectorScheduleReview({ onBack }) {
@@ -27,6 +45,16 @@ function DirectorScheduleReview({ onBack }) {
   const selectedReview = useMemo(() => reviews.find((review) => (
     Number(review.planId) === Number(planId) && review.planKey === planKey
   )), [reviews, planId, planKey]);
+
+  const sortedPlans = useMemo(() => [...plans].sort((left, right) => {
+    const leftStatus = getPlanReview(left, reviews)?.status || '';
+    const rightStatus = getPlanReview(right, reviews)?.status || '';
+    return (reviewStatusPriority[leftStatus] ?? 2) - (reviewStatusPriority[rightStatus] ?? 2);
+  }), [plans, reviews]);
+
+  const pendingReviewCount = useMemo(() => plans.filter((plan) => (
+    getPlanReview(plan, reviews)?.status === 'pending_review'
+  )).length, [plans, reviews]);
 
   useEffect(() => {
     let active = true;
@@ -128,7 +156,7 @@ function DirectorScheduleReview({ onBack }) {
       <section className="student-plan-card">
         <div className="plan-header">
           <div>
-            <div className="plan-label">Panel dyrektora</div>
+            <div className="plan-label">Panel zatwierdzania planów</div>
             <h1>Przegląd i zatwierdzanie harmonogramów</h1>
             <p className="plan-subtitle">Wybierz wariant, aby go podejrzeć, zatwierdzić lub zwrócić do poprawy.</p>
           </div>
@@ -146,6 +174,12 @@ function DirectorScheduleReview({ onBack }) {
           <>
             <section aria-labelledby="director-schedule-list-title">
               <h2 id="director-schedule-list-title">Lista harmonogramów</h2>
+              {pendingReviewCount > 0 && (
+                <p className="plan-review-queue-summary" role="status">
+                  Do rozpatrzenia: {pendingReviewCount}
+                  {pendingReviewCount === 1 ? ' harmonogram' : ' harmonogramów'} w poczekalni.
+                </p>
+              )}
               <div className="admin-table-wrapper">
                 <table className="admin-table">
                   <thead>
@@ -157,17 +191,13 @@ function DirectorScheduleReview({ onBack }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {plans.map((plan) => {
-                      const [, ...keyParts] = plan.value.split('|');
-                      const key = keyParts.join('|');
-                      const review = reviews.find((item) => (
-                        Number(item.planId) === Number(plan.planId) && item.planKey === key
-                      ));
+                    {sortedPlans.map((plan) => {
+                      const review = getPlanReview(plan, reviews);
                       return (
                         <tr key={plan.value}>
                           <td>{plan.label}</td>
                           <td>{formatCreatedDate(plan.date)}</td>
-                          <td>{reviewStatusLabels[review?.status] || 'Oczekuje na decyzję'}</td>
+                          <td>{getReviewStatusLabel(review?.status)}</td>
                           <td>
                             <button
                               type="button"

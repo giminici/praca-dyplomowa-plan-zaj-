@@ -1,10 +1,29 @@
 import React, { useMemo, useState } from 'react'
 //STAC - stud. dzienne
 //NSTAC - stud. zaoczne
-export default function StudentList({ style, user, students = [], classes = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
-  const getAlbumNumber = (student) => student.indexNumber || student.nr_albumu || '-'
-  const getLogin = (student) => student.login || student.user_login || '-'
+const getAlbumNumber = (student) => student.indexNumber || student.nr_albumu || '-'
+const getLogin = (student) => student.login || student.user_login || '-'
 
+const getSortValue = (student, key) => {
+  switch (key) {
+    case 'album':
+      return getAlbumNumber(student)
+    case 'login':
+      return getLogin(student)
+    case 'rokSemestr':
+      return student.rok_semestr && String(student.rok_semestr).toUpperCase() !== 'NULL' ? student.rok_semestr : null
+    case 'tryb':
+      return student.tryb && String(student.tryb).toUpperCase() !== 'NULL' ? student.tryb : null
+    case 'specjalnosc':
+      return student.specjalnosc && String(student.specjalnosc).toUpperCase() !== 'NULL' ? student.specjalnosc : null
+    case 'groupLabel':
+      return student.groupLabel || null
+    default:
+      return null
+  }
+}
+
+export default function StudentList({ style, user, students = [], classes = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
   const [filterText, setFilterText] = useState('')
 
 
@@ -19,32 +38,12 @@ export default function StudentList({ style, user, students = [], classes = [], 
     })
   }
 
-  const getSortValue = (student, key) => {
-    switch (key) {
-      case 'album':
-        return getAlbumNumber(student)
-      case 'login':
-        return getLogin(student)
-      case 'rokSemestr':
-        return student.rok_semestr && String(student.rok_semestr).toUpperCase() !== 'NULL' ? student.rok_semestr : null
-      case 'tryb':
-        return student.tryb && String(student.tryb).toUpperCase() !== 'NULL' ? student.tryb : null
-      case 'specjalnosc':
-        return student.specjalnosc && String(student.specjalnosc).toUpperCase() !== 'NULL' ? student.specjalnosc : null
-      case 'groupLabel':
-        return student.groupLabel || null
-      default:
-        return null
-    }
-  }
-
   const sortedStudents = useMemo(() => {
     const text = filterText.trim().toLowerCase()
     const filtered = !text
       ? students
       : students.filter((s) => {
           const haystack = [
-            s.id,
             s.id,
             s.login,
             s.user_login,
@@ -92,7 +91,7 @@ export default function StudentList({ style, user, students = [], classes = [], 
     })
 
     return sorted
-  }, [students, sortConfig])
+  }, [students, filterText, sortConfig])
 
   const SortHeader = ({ label, sortKey }) => {
     const isActive = sortConfig.key === sortKey
@@ -166,22 +165,6 @@ export default function StudentList({ style, user, students = [], classes = [], 
                 onChange={(e) => setFilterText(e.target.value)}
                 style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
               />
-              <button
-                type="button"
-                onClick={() => setFilterText((t) => String(t))}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(15, 41, 64, 0.18)',
-                  cursor: 'pointer',
-                  background: '#0f2940',
-                  color: '#fff',
-                  fontWeight: 700,
-                  boxShadow: '0 10px 20px rgba(15, 41, 64, 0.08)',
-                }}
-              >
-                Szukaj
-              </button>
               <button
                 type="button"
                 onClick={() => setFilterText('')}

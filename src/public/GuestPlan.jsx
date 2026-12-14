@@ -104,7 +104,7 @@ function GuestPlan() {
             setError('');
             setDayOverrideError('');
             try {
-                const listedPlans = await apiFetch('/plan/list?currentOnly=true');
+                const listedPlans = await apiFetch('/plan/list?currentOnly=true&publishedOnly=true');
                 const latestSnapshots = getCurrentGuestPlanSnapshots(listedPlans);
                 if (latestSnapshots.length === 0) {
                     if (cancelled) return;
