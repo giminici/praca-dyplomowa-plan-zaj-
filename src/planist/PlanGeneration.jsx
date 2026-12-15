@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../api';
 import PlanViewer from './PlanViewer.jsx';
 import GenerationProgress from './GenerationProgress.jsx';
+import PlannerWorkspaceSwitch from './PlannerWorkspaceSwitch.jsx';
 import { createGenerationId, useGenerationProgress } from './useGenerationProgress.js';
 import { calculateManualPlanHours } from './manualPlanHours.js';
 import {
@@ -20,7 +21,7 @@ const isUnscheduledCourse = (item, courseId) => {
     );
 };
 
-function PlanGeneration({ onBack }) {
+function PlanGeneration({ onBack, onOpenView }) {
     const [options, setOptions] = useState({ semesterOptions: [], lecturerOptions: [], roomOptions: [], subjectOptions: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -261,6 +262,7 @@ function PlanGeneration({ onBack }) {
     return (
         <div className="student-menu-page plan-viewer-page">
             <div className="student-plan-card">
+                <PlannerWorkspaceSwitch activeView="planGeneration" onOpenView={onOpenView} />
                 <div className="plan-header">
                     {typeof onBack === 'function' && (
                         <button

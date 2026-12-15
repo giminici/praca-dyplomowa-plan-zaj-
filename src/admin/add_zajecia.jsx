@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import { useMemo } from 'react'
 import CalendarDateField from './CalendarDateField.jsx';
 
 export default function AddZajecia({ style, title = 'Dodaj zajęcia', formData = {}, status = {}, subjects = [], rooms = [], lecturers = [], weekdays = [], classTypes = [], onChange, onCancel, onSave }) {

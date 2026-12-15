@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const { body, validationResult } = require('express-validator')
 const pool = require('../db');
 
 router.get('/wykladowca', async (req, res) =>{
@@ -136,7 +135,7 @@ router.post('/wykladowca', async (req, res) => {
 
         if (err.code === '23505' && err.constraint === 'uzytkownicy_login_key') {
             return res.status(400).json({
-                error: `Login "${login}" ju� istnieje.`
+                error: `Login "${req.body?.login}" ju� istnieje.`
             });
         }
 
@@ -213,7 +212,7 @@ router.post('/wykladowca', async (req, res) => {
             return res.status(400).json({ error: 'Podany uzytkownic nie istnieje' });
             }
             if (err.constraint === 'uzytkownicy_login_key') {
-                return res.status(400).json({ error: `Login "${login}" już istnieje.` });
+                return res.status(400).json({ error: `Login "${req.body?.login}" już istnieje.` });
             }
             return res.status(500).json({error: 'Błąd serwera'});
         }

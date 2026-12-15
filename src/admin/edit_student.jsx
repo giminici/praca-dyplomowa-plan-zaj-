@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
-export default function EditStudent({ style, title = 'Edytuj studenta', student, formData = {}, status = {}, onChange, onCancel, onSave }) {
+export default function EditStudent({ style, title = 'Edytuj studenta', formData = {}, status = {}, onChange, onCancel, onSave }) {
   const specializations = ['IOSI', 'CTS', 'ISP'];
 
   const handleChange = (e) => {

@@ -93,7 +93,8 @@ router.get('/planista/generate/progress/:id', (req, res) => {
   }
   const progress = getGenerationProgress(req.params.id);
   if (!progress) return res.status(404).json({ error: 'Nie znaleziono postępu generowania' });
-  const { updatedAt, ...publicProgress } = progress;
+  const publicProgress = { ...progress };
+  delete publicProgress.updatedAt;
   return res.json(publicProgress);
 });
 

@@ -47,9 +47,8 @@ function ViewPersonalData({ user }) {
 
     fetchData()
     return () => { cancelled = true }
-  }, [user?.id, user?.idwykladowca, user?.lecturerId, user?.login, user?.firstName, user?.lastName, user?.title])
+  }, [user?.id, user?.idwykladowca, user?.lecturerId, user?.login, user?.firstName, user?.lastName, user?.title, user?.imie, user?.nazwisko, user?.tytul_naukowy])
 
-  const displayName = [lecturerInfo?.imie, lecturerInfo?.nazwisko].filter(Boolean).join(' ') || 'Wykładowca'
   const login = lecturerInfo?.user_login || lecturerInfo?.login || user?.login || '-'
 
   return (
@@ -59,10 +58,6 @@ function ViewPersonalData({ user }) {
         {loading && <p>Ładowanie danych...</p>}
         {!loading && error && <p className="error-message">{error}</p>}
         {!loading && !error && <>
-        {/*<div className="personal-field">
-          <span>Wykładowca</span>
-          <strong>{displayName}</strong>
-        </div>*/}
         <div className="personal-field">
           <span>Imię</span>
           <strong>{lecturerInfo?.imie || '-'}</strong>

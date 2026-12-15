@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
-export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, onAssignLecturer, onDelete, onImportCsv, onImportExcel, status }) {
+export default function ZajeciaList({ style, classes = [], onAdd, onEdit, onAssignLecturer, onDelete, onImportCsv, onImportExcel, status }) {
   const [filterText, setFilterText] = useState('')
-  const [activeFilterText, setActiveFilterText] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('');
 
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -50,7 +50,7 @@ export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, 
   }, [classes]);
 
   const sortedClasses = useMemo(() => {
-    const text = activeFilterText.trim().toLowerCase()
+    const text = filterText.trim().toLowerCase()
     let filtered = classes;
 
     if (semesterFilter) {
@@ -105,7 +105,7 @@ export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, 
 
       return String(va).toLowerCase().localeCompare(String(vb).toLowerCase()) * dir
     });
-  }, [classes, sortConfig, activeFilterText, semesterFilter])
+  }, [classes, sortConfig, filterText, semesterFilter])
 
   const groupedClasses = useMemo(() => {
     return sortedClasses.reduce((acc, classItem) => {
@@ -119,18 +119,6 @@ export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, 
   }, [sortedClasses]);
 
   const sortedGroupKeys = useMemo(() => Object.keys(groupedClasses).sort(), [groupedClasses]);
-
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th onClick={() => requestSort(sortKey)} role="button" tabIndex={0} style={{ cursor: 'pointer', userSelect: 'none' }}>
-        {label}
-        {arrow}
-      </th>
-    )
-  }
 
   return (
     <div className="student-menu-page" style={{ ...style, width: '100%', maxWidth: '100%' }}>
@@ -185,25 +173,8 @@ export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, 
               </select>
               <button
                 type="button"
-                onClick={() => setActiveFilterText(filterText)}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(15, 41, 64, 0.18)',
-                  cursor: 'pointer',
-                  background: '#0f2940',
-                  color: '#fff',
-                  fontWeight: 700,
-                  boxShadow: '0 10px 20px rgba(15, 41, 64, 0.08)',
-                }}
-              >
-                Szukaj
-              </button>
-              <button
-                type="button"
                 onClick={() => {
                   setFilterText('');
-                  setActiveFilterText('');
                   setSemesterFilter('');
                 }}
                 style={{
@@ -227,14 +198,14 @@ export default function ZajeciaList({ style, user, classes = [], onAdd, onEdit, 
           <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="ID" sortKey="id" />
-                <SortHeader label="Przedmiot" sortKey="subjectId" />
+                <SortHeader label="ID" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Przedmiot" sortKey="subjectId" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Wykładowca</th>
-                <SortHeader label="Grupa" sortKey="groupId" />
-                <SortHeader label="Typ" sortKey="type" />
-                <SortHeader label="Czas" sortKey="time" />
-                <SortHeader label="Sala" sortKey="salaId" />
-                <SortHeader label="Okres" sortKey="data_rozpoczecia" />
+                <SortHeader label="Grupa" sortKey="groupId" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Typ" sortKey="type" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Czas" sortKey="time" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Sala" sortKey="salaId" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Okres" sortKey="data_rozpoczecia" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>

@@ -1,21 +1,5 @@
 import React, { useMemo, useState } from 'react'
-
-const SortHeader = ({ label, sortKey, activeKey, direction, onSort }) => {
-  const isActive = activeKey === sortKey
-  const arrow = isActive ? (direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-  return (
-    <th
-      onClick={() => onSort(sortKey)}
-      role="button"
-      tabIndex={0}
-      style={{ cursor: 'pointer', userSelect: 'none' }}
-    >
-      {label}
-      {arrow}
-    </th>
-  )
-}
+import SortHeader from '../shared/SortHeader.jsx'
 
 export default function SubjectList({
   style,
@@ -216,14 +200,14 @@ export default function SubjectList({
           <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="ID" sortKey="id" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
+                <SortHeader label="ID" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
                 <th>L.P.</th>
-                <SortHeader label="Nazwa" sortKey="name" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
-                <SortHeader label="Semestr" sortKey="semestr" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
+                <SortHeader label="Nazwa" sortKey="name" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Semestr" sortKey="semestr" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Kierunek</th>
-                <SortHeader label="Tryb" sortKey="tryb" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
-                <SortHeader label="Specjalność" sortKey="specjalnosc" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
-                <SortHeader label="Godziny" sortKey="hours" activeKey={sortConfig.key} direction={sortConfig.direction} onSort={requestSort} />
+                <SortHeader label="Tryb" sortKey="tryb" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Specjalność" sortKey="specjalnosc" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Godziny" sortKey="hours" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Wykładowca</th>
                 <th>Akcje</th>
               </tr>

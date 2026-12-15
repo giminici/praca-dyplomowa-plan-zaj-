@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import { useMemo } from 'react'
 
 export default function AddSubject({ style, title = 'Dodaj przedmiot', formData = {}, status = {}, lecturers = [], onChange, onCancel, onSave }) {
   const specializations = useMemo(() => [

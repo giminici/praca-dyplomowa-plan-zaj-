@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
 export default function ViewGroupList({ style, groups = [], onViewDetails, onAssign, studyMode, onStudyModeChange, onDelete }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -41,8 +42,6 @@ export default function ViewGroupList({ style, groups = [], onViewDetails, onAss
         return null
     }
   }
-
-  const [searchKey, setSearchKey] = useState(0)
 
   const sortedGroups = useMemo(() => {
     const text = filterText.trim().toLowerCase()
@@ -111,18 +110,6 @@ export default function ViewGroupList({ style, groups = [], onViewDetails, onAss
       return acc;
     }, {})
   }, [sortedGroups]);
-
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th onClick={() => requestSort(sortKey)} role="button" tabIndex={0} style={{ cursor: 'pointer', userSelect: 'none' }}>
-        {label}
-        {arrow}
-      </th>
-    )
-  }
 
   return (
     <div className="student-plan-card" style={style}>
@@ -214,17 +201,17 @@ export default function ViewGroupList({ style, groups = [], onViewDetails, onAss
         <table className="admin-table">
           <thead>
             <tr>
-              <SortHeader label="ID Zajęć" sortKey="id" />
+              <SortHeader label="ID Zajęć" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
               <th>L.P.</th>
-              <SortHeader label="Przedmiot" sortKey="subjectName" />
-              <SortHeader label="Semestr" sortKey="semestr" />
-              <SortHeader label="Tryb" sortKey="tryb" />
-              <SortHeader label="Specjalność" sortKey="specjalnosc" />
-              <SortHeader label="Gr." sortKey="groupId" />
-              <SortHeader label="Sala" sortKey="roomName" />
-              <SortHeader label="Typ" sortKey="type" />
-              <SortHeader label="Czas" sortKey="time" />
-              <SortHeader label="Liczba osób" sortKey="count" />
+              <SortHeader label="Przedmiot" sortKey="subjectName" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Semestr" sortKey="semestr" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Tryb" sortKey="tryb" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Specjalność" sortKey="specjalnosc" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Gr." sortKey="groupId" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Sala" sortKey="roomName" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Typ" sortKey="type" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Czas" sortKey="time" sortConfig={sortConfig} onSort={requestSort} />
+              <SortHeader label="Liczba osób" sortKey="count" sortConfig={sortConfig} onSort={requestSort} />
               <th>Akcje</th>
             </tr>
           </thead>

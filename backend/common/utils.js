@@ -224,7 +224,7 @@ const buildItemsFromRows = (rows) => {
         const semesterNumbers = getSemesterNumbers(row.semestr);
 
         if (semesterNumbers.length > 1) {
-            semesterNumbers.forEach((semNum, index) => {
+            semesterNumbers.forEach((semNum) => {
                 allItems.push({
                     ...baseProps,
                     id: `${baseProps.originalId}-${semNum}`, // Unique key for this item instance, using semNum for better identification

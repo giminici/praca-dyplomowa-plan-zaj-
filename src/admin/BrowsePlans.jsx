@@ -4,6 +4,14 @@ import { apiFetch } from '../api';
 import { downloadCsvReport } from './reportExport.mjs';
 import '../App.css';
 
+const reviewStatusLabels = {
+    pending_review: 'w poczekalni',
+    approved: 'zatwierdzony',
+    revision_requested: 'cofnięty do poprawy',
+};
+
+const getReviewStatusLabel = (status) => reviewStatusLabels[status] || 'wersja robocza';
+
 function BrowsePlans({ onBack }) {
     const [planList, setPlanList] = useState([]);
     const [selectedPlanValue, setSelectedPlanValue] = useState('');
@@ -20,11 +28,23 @@ function BrowsePlans({ onBack }) {
     const [publicationBusy, setPublicationBusy] = useState(false);
     const [publicationError, setPublicationError] = useState('');
     const [publicationMessage, setPublicationMessage] = useState('');
+    const [reviews, setReviews] = useState([]);
     const [deletingPlan, setDeletingPlan] = useState(false);
     const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
     const [selectedPlanIds, setSelectedPlanIds] = useState([]);
-    const [planId] = selectedPlanValue.split('|');
+    const planId = selectedPlanValue.split('|')[0];
     const planKey = selectedPlanValue.split('|').slice(1).join('|');
+    const getPlanReview = (plan) => {
+        const entryPlanId = Number(plan?.planId ?? String(plan?.value || '').split('|')[0]);
+        const entryPlanKey = plan?.planKey ?? String(plan?.value || '').split('|').slice(1).join('|');
+        return reviews.find((review) => (
+            Number(review.planId) === entryPlanId && review.planKey === entryPlanKey
+        ));
+    };
+    const selectedReview = reviews.find((review) => (
+        Number(review.planId) === Number(planId) && review.planKey === planKey
+    ));
+    const selectedReviewStatus = selectedReview?.status || '';
     const isSelectedPlanPublished = publishedSelections.some((selection) => (
         Number(selection.planId) === Number(planId) && selection.planKey === planKey
     ));
@@ -100,13 +120,11 @@ function BrowsePlans({ onBack }) {
         setPublicationMessage(message);
     };
 
-    // Fetch the list of all available plans on component mount
     useEffect(() => {
-        const fetchPlanList = async () => {
-            setLoading(true);
-            setError('');
-            try {
-                const data = await apiFetch('/plan/list');
+        let active = true;
+        apiFetch('/plan/list')
+            .then((data) => {
+                if (!active) return;
                 setPlanList(data);
                 if (data.length > 0) {
                     // Automatically select the first (most recent) plan
@@ -115,12 +133,30 @@ function BrowsePlans({ onBack }) {
                 } else {
                     setLoading(false);
                 }
-            } catch (err) {
-                setError(err.message);
-                setLoading(false);
-            }
+            })
+            .catch((err) => {
+                if (active) {
+                    setError(err.message);
+                    setLoading(false);
+                }
+            });
+        return () => {
+            active = false;
         };
-        fetchPlanList();
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        apiFetch('/auth/plan-reviews')
+            .then((items) => {
+                if (active) setReviews(Array.isArray(items) ? items : []);
+            })
+            .catch((loadError) => {
+                console.error('Nie udało się pobrać statusów rozpatrzenia planów:', loadError);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
     useEffect(() => {
@@ -144,6 +180,12 @@ function BrowsePlans({ onBack }) {
     }, []);
 
     const updatePublication = async (publish) => {
+        if (publish && selectedReviewStatus !== 'approved') {
+            const confirmed = window.confirm(
+                `Wariant ma status „${getReviewStatusLabel(selectedReviewStatus)}”. Opublikowanie go udostępni go studentom, wykładowcom i gościowi bez zatwierdzenia przez dyrektora. Kontynuować?`
+            );
+            if (!confirmed) return;
+        }
         setPublicationBusy(true);
         setPublicationError('');
         setPublicationMessage('');
@@ -304,7 +346,9 @@ function BrowsePlans({ onBack }) {
                             disabled={loading || deletingPlan}
                         >
                             {planList.map((plan) => (
-                                <option key={plan.value} value={plan.value}>{plan.label}</option>
+                                <option key={plan.value} value={plan.value}>
+                                    {plan.label} — {getReviewStatusLabel(getPlanReview(plan)?.status)}
+                                </option>
                             ))}
                         </select>
                         <label htmlFor="plan-compare-select" style={{ fontWeight: 'bold' }}>Porównaj z:</label>
@@ -358,6 +402,18 @@ function BrowsePlans({ onBack }) {
                             </button>
                         )}
                     </div>
+                )}
+
+                {selectedPlanValue && (
+                    <p
+                        className={`plan-review-status plan-review-status--${selectedReviewStatus || 'draft'}`}
+                        style={{ marginTop: '0.75rem' }}
+                    >
+                        Status rozpatrzenia: {getReviewStatusLabel(selectedReviewStatus)}
+                        {selectedReview?.comment && selectedReviewStatus === 'revision_requested'
+                            ? ` — ${selectedReview.comment}`
+                            : ''}
+                    </p>
                 )}
 
                 {bulkDeleteOpen && plansToDelete.length > 0 && (

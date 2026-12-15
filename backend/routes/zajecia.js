@@ -328,7 +328,7 @@ router.put('/zajecia/:id', validateClassTime, async (req,res) =>{
           }
         }
 
-        const result = await pool.query(
+        await pool.query(
           'UPDATE zajecia SET przedmiot_id = $1, wykladowca_id = $2, typ = $3, czas = $4, sala_id = $5, grupa = $6, data_rozpoczecia = $7, data_zakonczenia = $8, tydzien_od = $9, tydzien_do = $10, cykl_tygodniowy = $11, dozwolone_dni = $12 WHERE idzajecia = $13 RETURNING idzajecia',
           [resolvedPrzedmiotId, resolvedWykladowcaId, typ || null, resolvedTime || null, (resolvedSalaId != null && resolvedSalaId !== '') ? Number(resolvedSalaId) : null, resolvedGrupa, data_rozpoczecia || null, data_zakonczenia || null, tydzien_od || null, tydzien_do || null, cykl_tygodniowy || 'co_tydzien', dozwolone_dni || null, idNum]
         );

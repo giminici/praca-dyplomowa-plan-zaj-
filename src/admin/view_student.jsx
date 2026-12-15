@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 //STAC - stud. dzienne
 //NSTAC - stud. zaoczne
 const getAlbumNumber = (student) => student.indexNumber || student.nr_albumu || '-'
@@ -23,7 +24,7 @@ const getSortValue = (student, key) => {
   }
 }
 
-export default function StudentList({ style, user, students = [], classes = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
+export default function StudentList({ style, students = [], classes = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
   const [filterText, setFilterText] = useState('')
 
 
@@ -92,23 +93,6 @@ export default function StudentList({ style, user, students = [], classes = [], 
 
     return sorted
   }, [students, filterText, sortConfig])
-
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th
-        onClick={() => requestSort(sortKey)}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', userSelect: 'none' }}
-      >
-        {label}
-        {arrow}
-      </th>
-    )
-  }
 
   return (
     <div className="student-menu-page" style={style}>
@@ -255,12 +239,12 @@ export default function StudentList({ style, user, students = [], classes = [], 
             <thead>
               <tr>
                 <th>L.P.</th>
-                <SortHeader label="Nr albumu" sortKey="album" />
-                <SortHeader label="Login" sortKey="login" />
-                <SortHeader label="Rok/semestr" sortKey="rokSemestr" />
-                <SortHeader label="Tryb" sortKey="tryb" />
-                <SortHeader label="Specjalność" sortKey="specjalnosc" />
-                <SortHeader label="Grupa" sortKey="groupLabel" />
+                <SortHeader label="Nr albumu" sortKey="album" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Login" sortKey="login" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Rok/semestr" sortKey="rokSemestr" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Tryb" sortKey="tryb" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Specjalność" sortKey="specjalnosc" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Grupa" sortKey="groupLabel" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>

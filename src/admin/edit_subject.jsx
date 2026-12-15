@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react'
+import { useMemo } from 'react'
 
-export default function EditSubject({ style, title = 'Edytuj przedmiot', subject, formData = {}, status = {}, lecturers = [], onChange, onCancel, onSave }) {
+export default function EditSubject({ style, title = 'Edytuj przedmiot', formData = {}, status = {}, lecturers = [], onChange, onCancel, onSave }) {
   const specializations = useMemo(() => [
     'IDSI',
     'IOSI', 'CTS', 'ISP',

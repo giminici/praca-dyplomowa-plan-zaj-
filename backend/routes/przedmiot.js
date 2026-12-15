@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const { body, validationResult } = require('express-validator')
 const pool = require('../db');
 const validDirections = new Set(['INF', 'IDSI', 'INF+IDSI']);
 

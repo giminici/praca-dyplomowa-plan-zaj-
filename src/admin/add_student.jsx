@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
 export default function AddStudent({ style, title = 'Dodaj studenta', formData = {}, status = {}, onChange, onCancel, onSave }) {
   const specializations = ['IOSI', 'CTS', 'ISP'];

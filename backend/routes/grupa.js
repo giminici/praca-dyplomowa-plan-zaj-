@@ -145,7 +145,7 @@ router.get('/student/:id/zajecia', async (req, res) => {
 router.post('/grupa', async (req, res) => {
         try {
 
-        const { student_id, student_ids, zajecia_id, ilosc, studentIds, zajeciaId } = req.body;
+        const { student_id, student_ids, zajecia_id, studentIds, zajeciaId } = req.body;
 
         // Obsługa bulk: frontend wysyła student_ids, ale wspieramy też student_id (legacy)
         const idsRaw = Array.isArray(student_ids) ? student_ids : (Array.isArray(studentIds) ? studentIds : (student_id != null ? [student_id] : []));

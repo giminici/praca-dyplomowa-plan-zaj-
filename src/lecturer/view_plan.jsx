@@ -468,6 +468,10 @@ function ViewPlan({ user }) {
 
         {planListLoading ? (
           <p role="status">Ładowanie dostępnych harmonogramów…</p>
+        ) : planList.length === 0 && !error ? (
+          <p className="empty-state" role="status">
+            Żaden harmonogram nie został jeszcze opublikowany. Plan pojawi się tutaj po zatwierdzeniu.
+          </p>
         ) : (
           <SchedulePlanSelection
             planKeys={planList.map((plan) => plan.planKey || plan.value?.split('|').slice(1).join('|')).filter(Boolean)}

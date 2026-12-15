@@ -1,4 +1,4 @@
-import {CpSat,CpModel, CpSolver, LinearExpr } from 'or-tools-wasm/cp-sat';
+import { CpModel, CpSolver, LinearExpr } from 'or-tools-wasm/cp-sat';
 
 const getPreferredTimeRangePenalty = (startMinutes, preferredTimeRange) => {
     if (!preferredTimeRange) return 0;
@@ -958,7 +958,7 @@ export async function buildAndSolve(input) {
             try {
                 if (typeof model.proto === 'function') proto = model.proto();
                 else if (typeof model.exportToProto === 'function') proto = model.exportToProto();
-            } catch (e) {
+            } catch {
                 // API 2.x może nie udostępniać proto w ogóle – ignorujemy
             }
             console.error('[solver-debug]', JSON.stringify({

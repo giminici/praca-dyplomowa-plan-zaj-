@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
 const getLabel = (room) => room?.nazwa || room?.name || `Sala ${room?.id_sala ?? ''}`
 
@@ -77,18 +78,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
     })
   }, [rooms, filterText, sortConfig])
 
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th onClick={() => requestSort(sortKey)} role="button" tabIndex={0} style={{ cursor: 'pointer', userSelect: 'none' }}>
-        {label}
-        {arrow}
-      </th>
-    )
-  }
-
   return (
     <div className="student-menu-page" style={style}>
       <div className="student-menu-header">
@@ -160,9 +149,9 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, s
           <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="Nazwa" sortKey="name" />
-                <SortHeader label="Budynek" sortKey="building" />
-                <SortHeader label="Limit studentów" sortKey="limit" />
+                <SortHeader label="Nazwa" sortKey="name" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Budynek" sortKey="building" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Limit studentów" sortKey="limit" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 
 const daysOfWeek = ['Poniedzialek', 'Wtorek', 'Sroda', 'Czwartek', 'Piatek', 'Sobota', 'Niedziela'];
 const dayLabels = {
@@ -24,7 +24,10 @@ const parseTime = (timeStr) => {
 };
 
 const LecturerAvailabilityGrid = ({ availability, lecturerName, onClose }) => {
-  const allAvailabilities = Array.isArray(availability) ? availability : availability?.all || [];
+  const allAvailabilities = useMemo(
+    () => (Array.isArray(availability) ? availability : availability?.all || []),
+    [availability],
+  );
 
   const semesterOptions = useMemo(() => {
     const options = allAvailabilities.map(a => ({
@@ -46,18 +49,18 @@ const LecturerAvailabilityGrid = ({ availability, lecturerName, onClose }) => {
     return options;
   }, [allAvailabilities]);
 
-  const [selectedSemesterKey, setSelectedSemesterKey] = useState('');
+  const defaultSemesterKey = useMemo(() => {
+    if (allAvailabilities.length === 0) return '';
+    const firstWithProposal = allAvailabilities.find(a => a.proposed);
+    const annualAvailability = allAvailabilities.find(a => String(a.semestr_numer) === 'ALL');
+    const first = firstWithProposal || annualAvailability || allAvailabilities[0];
+    return `${first.rok_akademicki}|${first.semestr_numer}|${first.tryb_studiow}|${first.specjalnosc || ''}`;
+  }, [allAvailabilities]);
 
-  useEffect(() => {
-    if (allAvailabilities.length > 0) {
-      const firstWithProposal = allAvailabilities.find(a => a.proposed);
-      const annualAvailability = allAvailabilities.find(a => String(a.semestr_numer) === 'ALL');
-      const first = firstWithProposal || annualAvailability || allAvailabilities[0];
-      setSelectedSemesterKey(`${first.rok_akademicki}|${first.semestr_numer}|${first.tryb_studiow}|${first.specjalnosc || ''}`);
-    } else {
-      setSelectedSemesterKey('');
-    }
-  }, [availability]);
+  const [semesterSelection, setSemesterSelection] = useState(null);
+  const selectedSemesterKey = semesterSelection?.source === allAvailabilities
+    ? semesterSelection.key
+    : defaultSemesterKey;
 
   const selectedAvailabilityData = useMemo(() => {
     if (!selectedSemesterKey || allAvailabilities.length === 0) return null;
@@ -122,7 +125,7 @@ const LecturerAvailabilityGrid = ({ availability, lecturerName, onClose }) => {
             Wybierz semestr do wyświetlenia:
             <select
               value={selectedSemesterKey}
-              onChange={(e) => setSelectedSemesterKey(e.target.value)}
+              onChange={(e) => setSemesterSelection({ source: allAvailabilities, key: e.target.value })}
               style={{ marginLeft: '0.5rem', padding: '0.25rem' }}
             >
               {semesterOptions.map(({ key, availability: a }) => {

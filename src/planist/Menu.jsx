@@ -509,7 +509,7 @@ function Menu({ user, onLogout }) {
     }
 
   if (activeView === 'lecturerAvailability') {
-    return <LecturerAvailability />;
+    return <LecturerAvailability onOpenView={setActiveView} />;
   }
 
   if (activeView === 'browsePlans') {
@@ -521,7 +521,7 @@ function Menu({ user, onLogout }) {
   }
 
   if (activeView === 'planGeneration') {
-    return <PlanGeneration onBack={() => setActiveView(null)} />;
+    return <PlanGeneration onBack={() => setActiveView(null)} onOpenView={setActiveView} />;
   }
 
 

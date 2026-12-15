@@ -1,6 +1,4 @@
-import React from 'react'
-
-export default function EditLecturer({ style, title = 'Edytuj wykładowcę', lecturer, formData = {}, status = {}, onChange, onCancel, onSave }) {
+export default function EditLecturer({ style, title = 'Edytuj wykładowcę', formData = {}, status = {}, onChange, onCancel, onSave }) {
   const handleChange = (e) => {
     onChange(e)
   }

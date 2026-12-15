@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiFetch } from '../api'
 
 const reviewStatusLabels = {
@@ -16,17 +16,26 @@ function PlanReviewPanel({ variants = [] }) {
   const [message, setMessage] = useState('')
   const [savingValue, setSavingValue] = useState('')
   const [comment, setComment] = useState('')
+  const variantsKey = variants
+    .map((variant) => `${variant.planId}|${variant.planKey}`)
+    .join(',')
+
+  const loadReviews = useCallback(async () => {
+    const items = await apiFetch('/auth/plan-reviews')
+    return Array.isArray(items) ? items : []
+  }, [])
 
   useEffect(() => {
     let active = true
-    apiFetch('/auth/plan-reviews')
+    loadReviews()
       .then((items) => {
         if (!active) return
-        setReviews(Array.isArray(items) ? items : [])
+        setReviews(items)
         setError('')
       })
       .catch((loadError) => {
-        if (active) setError(loadError.message || 'Nie udało się pobrać statusów planów.')
+        if (!active) return
+        setError(loadError.message || 'Nie udało się pobrać statusów planów.')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -34,7 +43,29 @@ function PlanReviewPanel({ variants = [] }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [loadReviews, variantsKey])
+
+  useEffect(() => {
+    const refreshSilently = () => {
+      loadReviews()
+        .then((items) => {
+          setReviews(items)
+          setError('')
+        })
+        .catch(() => {})
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshSilently()
+    }
+    window.addEventListener('focus', refreshSilently)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    const intervalId = window.setInterval(refreshSilently, 30000)
+    return () => {
+      window.removeEventListener('focus', refreshSilently)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.clearInterval(intervalId)
+    }
+  }, [loadReviews])
 
   const reviewByValue = useMemo(() => new Map(
     reviews.map((review) => [getReviewValue(review), review])
@@ -43,8 +74,8 @@ function PlanReviewPanel({ variants = [] }) {
   const refreshReviews = async () => {
     setLoading(true)
     try {
-      const items = await apiFetch('/auth/plan-reviews')
-      setReviews(Array.isArray(items) ? items : [])
+      const items = await loadReviews()
+      setReviews(items)
       setError('')
     } catch (loadError) {
       setError(loadError.message || 'Nie udało się pobrać statusów planów.')

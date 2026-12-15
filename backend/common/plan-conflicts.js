@@ -418,6 +418,8 @@ const findConflictsInOtherPlans = async (queryable, {
 
 module.exports = {
   formatScheduleConflictContext,
+  getEntryCourseId,
+  normalizeCourseId,
   findConflictsInOtherPlans,
   findLecturerConflictsInEntries,
   findScheduleConflictsInEntries,

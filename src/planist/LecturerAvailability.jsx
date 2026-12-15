@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api';
+import PlannerWorkspaceSwitch from './PlannerWorkspaceSwitch.jsx';
 import '../App.css';
 import {
   formatAvailabilityProposalDate,
@@ -170,7 +171,7 @@ function AvailabilityGridEditor({ availability, onChange }) {
   );
 }
 
-export default function LecturerAvailability() {
+export default function LecturerAvailability({ onOpenView }) {
   const [lecturers, setLecturers] = useState([]);
   const [selectedLecturerId, setSelectedLecturerId] = useState('');
   const [academicYear, setAcademicYear] = useState(getCurrentAcademicYear());
@@ -317,6 +318,7 @@ export default function LecturerAvailability() {
   return (
     <div className="student-menu-page" style={{ maxWidth: 'none', padding: '1rem 2rem' }}>
       <div className="student-plan-card admin-form-card" style={{ maxWidth: '1400px', margin: '0 auto' }}>
+        <PlannerWorkspaceSwitch activeView="lecturerAvailability" onOpenView={onOpenView} />
         <div className="plan-header">
           <div className="plan-label">Planista</div>
           <h1>Zarządzanie dostępnością prowadzących</h1>

@@ -9,6 +9,18 @@ import PlanistMenu from './planist/Menu.jsx'
 import GuestPlan from './public/GuestPlan.jsx'
 import { getAppRoute, navigateToAppRoute } from './browserNavigation.js'
 
+const ScheduleStyles = () => (
+  <style>{`
+    /* Poprawka wizualna dla bloków w planie zajęć.
+       Zakładamy, że bloki używają jednej z poniższych klas. */
+    .schedule-item, .plan-block, .schedule-entry {
+      padding: 6px 8px; /* Dodaje wewnętrzny odstęp (góra/dół i lewo/prawo) */
+      box-sizing: border-box; /* Zapobiega "rozpychaniu" layoutu przez padding */
+      height: auto; /* Pozwala na dopasowanie wysokości do treści */
+    }
+  `}</style>
+);
+
 const normalizeRole = (roleValue) => {
   const normalized = roleValue?.toString?.().toLowerCase?.().trim?.()
   if (normalized === 'pracownik_dziekanatu' || normalized === 'pracownik-dziekanatu') {
@@ -149,18 +161,6 @@ function App() {
       setLoginNotice('Nie udało się od razu zwolnić sesji. Spróbuj ponownie za chwilę.')
     })
   }
-
-  const ScheduleStyles = () => (
-    <style>{`
-      /* Poprawka wizualna dla bloków w planie zajęć.
-         Zakładamy, że bloki używają jednej z poniższych klas. */
-      .schedule-item, .plan-block, .schedule-entry {
-        padding: 6px 8px; /* Dodaje wewnętrzny odstęp (góra/dół i lewo/prawo) */
-        box-sizing: border-box; /* Zapobiega "rozpychaniu" layoutu przez padding */
-        height: auto; /* Pozwala na dopasowanie wysokości do treści */
-      }
-    `}</style>
-  );
 
   if (restoringSession) {
     return <div className="main" role="status">Sprawdzanie sesji...</div>

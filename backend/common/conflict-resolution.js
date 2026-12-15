@@ -1,7 +1,7 @@
 const { getSemesterNumbers } = require('./utils');
 const { normalizePlanSpecialization } = require('./manual-plan-specialization');
 const { haveOverlappingOccurrences } = require('./scheduler');
-const { findScheduleConflictsInEntries } = require('./plan-conflicts');
+const { findScheduleConflictsInEntries, getEntryCourseId, normalizeCourseId } = require('./plan-conflicts');
 
 const DAYS = ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'];
 
@@ -246,7 +246,11 @@ const getOpenSlotSuggestions = (
   return suggestions
     .sort((left, right) => left.distance - right.distance)
     .slice(0, Math.max(0, limit))
-    .map(({ distance, ...suggestion }) => suggestion);
+    .map((suggestion) => {
+      const sanitizedSuggestion = { ...suggestion };
+      delete sanitizedSuggestion.distance;
+      return sanitizedSuggestion;
+    });
 };
 
 module.exports = {

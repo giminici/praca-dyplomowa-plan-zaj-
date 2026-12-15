@@ -618,6 +618,43 @@ select {
   color: #0f2940;
 }
 
+.planner-workspace-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 6px;
+  border-radius: 999px;
+  background: #e5f2ff;
+}
+
+.planner-workspace-switch button {
+  width: auto;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #0f2940;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.planner-workspace-switch button:hover {
+  background: rgba(15, 41, 64, 0.08);
+  transform: none;
+}
+
+.planner-workspace-switch button.is-active,
+.planner-workspace-switch button.is-active:hover {
+  background: #0f2940;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(15, 41, 64, 0.16);
+  transform: none;
+}
+
 .plan-select label {
   display: flex;
   flex-direction: column;
@@ -887,6 +924,23 @@ select {
   background: #eff7ff;
   color: #0f2940;
   font-weight: 700;
+}
+
+.sortable-header-button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sortable-header-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .admin-table tbody .admin-table-group-heading > td,

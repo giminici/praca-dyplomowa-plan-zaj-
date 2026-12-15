@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from 'react'
+import { useCallback, useEffect, useState, useRef, useMemo } from 'react'
 import '../App.css'
 import StudentList from './view_student'
 import AddStudent from './add_student'
@@ -9,7 +9,6 @@ import EditLecturer from './edit_lecturer'
 import SubjectList from './view_subject'
 import AddSubject from './add_subject'
 import EditSubject from './edit_subject'
-import ZajeciaList from './view_zajecia'
 import AddZajecia from './add_zajecia'
 import EditZajecia from './edit_zajecia'
 import ViewGroupList from './view_groups'
@@ -18,7 +17,6 @@ import AssignStudentToGroup from './assign_student_to_group.jsx'
 import RoomList from './view_room.jsx'
 import AddRoom from './add_room.jsx'
 import EditRoom from './edit_room.jsx'
-import GroupCompositionViewer from '../planist/GroupCompositionViewer.jsx';
 import LecturerAvailabilityGrid from './LecturerAvailabilityGrid.jsx';
 import BrowsePlans from './BrowsePlans.jsx';
 import AdminDashboard from './AdminDashboard.jsx';
@@ -72,80 +70,12 @@ const getStoredPreference = (key, fallback, minimum, maximum) => {
   }
 }
 
-function DeanGroupsManager({ setFormStatus }) {
-  const [deanGroups, setDeanGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [editingGroup, setEditingGroup] = useState(null); // { id_grupy, nazwa } or null
-  const [newGroupName, setNewGroupName] = useState('');
-
-  const fetchDeanGroups = async () => {
-    setLoading(true);
-    try {
-      const res = await apiFetch('/grupy-dziekanskie');
-      if (!res.ok) throw new Error('Błąd pobierania grup dziekańskich');
-      const data = await res.json();
-      setDeanGroups(data);
-    } catch (err) {
-      setFormStatus({ type: 'error', message: err.message });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDeanGroups();
-  }, []);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    const nameToSave = editingGroup ? editingGroup.nazwa : newGroupName;
-    if (!nameToSave.trim()) {
-      setFormStatus({ type: 'error', message: 'Nazwa grupy nie może być pusta.' });
-      return;
-    }
-
-    try {
-      const url = editingGroup ? `/grupy-dziekanskie/${editingGroup.id_grupy}` : '/grupy-dziekanskie';
-      const method = editingGroup ? 'PUT' : 'POST';
-      const res = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nazwa: nameToSave }),
-      });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Błąd zapisu grupy');
-      }
-      setFormStatus({ type: 'success', message: editingGroup ? 'Zaktualizowano grupę.' : 'Dodano nową grupę.' });
-      setEditingGroup(null);
-      setNewGroupName('');
-      await fetchDeanGroups();
-    } catch (err) {
-      setFormStatus({ type: 'error', message: err.message });
-    }
-  };
-
-  const handleDelete = async (groupId) => {
-    if (!window.confirm('Czy na pewno chcesz usunąć tę grupę? Może to wpłynąć na istniejące przypisania do zajęć.')) return;
-    try {
-      const res = await apiFetch(`/grupy-dziekanskie/${groupId}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Błąd usuwania grupy');
-      }
-      setFormStatus({ type: 'success', message: 'Usunięto grupę.' });
-      await fetchDeanGroups();
-    } catch (err) {
-      setFormStatus({ type: 'error', message: err.message });
-    }
-  };
-
+function DeanGroupsManager() {
   return (
     <div className="student-plan-card">
       <div className="plan-header">
         <h1>Zarządzaj grupami dziekańskimi</h1>
       </div>
-      {/* Tutaj reszta UI komponentu, jak formularz i lista */}
     </div>
   );
 }
@@ -161,7 +91,7 @@ function AdminMenu({ user, onLogout }) {
     ? ['users', 'students', 'lecturers', 'subjects', 'classes', 'rooms', 'groups', 'reports']
     : permissions;
   const fileInputRef = useRef(null)
-  const [activeView, setActiveView] = useBrowserHistoryView('admin')
+  const [activeView, setActiveViewState] = useBrowserHistoryView('admin')
   const [fontScale, setFontScale] = useState(() => getStoredPreference('admin_font_scale', 100, 80, 160))
   const [contrast, setContrast] = useState(() => getStoredPreference('admin_contrast', 100, 80, 200))
   const [importTarget, setImportTarget] = useState(null) // student, lecturer, subject, class
@@ -180,6 +110,7 @@ function AdminMenu({ user, onLogout }) {
   const [dashboardLoading, setDashboardLoading] = useState(true)
   const [dashboardPlanError, setDashboardPlanError] = useState('')
   const [savedPlans, setSavedPlans] = useState([])
+  const [pendingReviewCount, setPendingReviewCount] = useState(0)
   const [students, setStudents] = useState([])
   const [selectedStudent, setSelectedStudent] = useState(null)
   const [isBulkDeleteMode, setIsBulkDeleteMode] = useState(false);
@@ -201,7 +132,6 @@ function AdminMenu({ user, onLogout }) {
   const [selectedRoom, setSelectedRoom] = useState(null)
   const [roomFormData, setRoomFormData] = useState({ nazwa: '', budynek: '', limit_studentow: '' })
 
-  const [saving, setSaving] = useState(false)
   const [formStatus, setFormStatus] = useState({ type: '', message: '' })
 
   // state dla formularza przydziału studenta do grupy
@@ -209,6 +139,14 @@ function AdminMenu({ user, onLogout }) {
   const [groupsData, setGroupsData] = useState([])
   const [selectedGroupId, setSelectedGroupId] = useState(null)
   const [assignGroupFromView, setAssignGroupFromView] = useState('students');
+
+  const setActiveView = useCallback((nextView) => {
+    setActiveViewState(nextView)
+    if (nextView !== 'students') {
+      setIsBulkDeleteMode(false)
+      setSelectedStudentIds([])
+    }
+  }, [setActiveViewState])
 
   useEffect(() => {
     try {
@@ -218,40 +156,6 @@ function AdminMenu({ user, onLogout }) {
       console.error('Nie udało się zapisać preferencji dostępności:', error)
     }
   }, [fontScale, contrast])
-
-  useEffect(() => {
-    // Poprawiono i uproszczono logikę pobierania danych.
-    // Oryginalna implementacja nie pobierała wszystkich zależności dla niektórych widoków,
-    // co mogło prowadzić do błędów w renderowaniu i ukrywania przycisku "Przydziel do grupy".
-    // Teraz, dla kluczowych widoków, pobieramy komplet danych, aby zapewnić spójność.
-    const coreDataViews = ['students', 'lecturers', 'subjects', 'classes', 'groups', 'assignStudentToGroup', 'groupDetails', 'reports', null];
-    const formViews = ['addStudent', 'editStudent', 'addLecturer', 'editLecturer', 'addSubject', 'editSubject', 'addClass', 'editClass'];
-
-    if (coreDataViews.includes(activeView) || formViews.includes(activeView)) {
-      const requests = [
-        fetchStudents(),
-        fetchLecturers(),
-        fetchSubjects(),
-        fetchClasses(),
-        fetchRooms(),
-        fetchGroupsData(),
-      ];
-      if (activeView === null || activeView === 'reports') {
-        requests.push(fetchPlanList());
-      }
-      Promise.all(requests).finally(() => setDashboardLoading(false));
-    } else if (activeView === 'rooms' || activeView === 'addRoom' || activeView === 'editRoom') {
-      fetchRooms();
-    }
-    if (isMainAdministrator && (activeView === null || activeView === 'settings')) {
-      fetchSystemSettings();
-    }
-    // Reset bulk delete mode when changing views
-    if (activeView !== 'students') {
-      setIsBulkDeleteMode(false);
-      setSelectedStudentIds([]);
-    }
-  }, [activeView, isMainAdministrator])
 
   const enrichedClasses = useMemo(() => {
     return classes.map((c) => {
@@ -351,57 +255,6 @@ function AdminMenu({ user, onLogout }) {
     }).filter(Boolean);
   }, [students, classes, subjects, groupsData]);
 
-  const groupedSubjects = useMemo(() => {
-    const bySemester = enrichedSubjects.reduce((acc, subject) => {
-      const sem = subject.semestr || 'Nieprzypisany';
-      if (!acc[sem]) {
-        acc[sem] = [];
-      }
-      acc[sem].push(subject);
-      return acc;
-    }, {});
-
-    return Object.entries(bySemester)
-      .sort(([semA], [semB]) => String(semA).localeCompare(String(semB), 'pl', { numeric: true }))
-      .map(([semester, semesterSubjects]) => {
-        const byMode = semesterSubjects.reduce((acc, subject) => {
-          const mode = subject.tryb || 'Nieokreślony';
-          if (!acc[mode]) {
-            acc[mode] = [];
-          }
-          acc[mode].push(subject);
-          return acc;
-        }, {});
-
-        return {
-          semester,
-          modes: Object.entries(byMode)
-            .sort(([modeA], [modeB]) => modeA.localeCompare(modeB))
-            .map(([mode, subjects]) => {
-              const bySpecialization = subjects.reduce((acc, subject) => {
-                const spec = subject.specjalnosc || 'Ogólne';
-                if (!acc[spec]) {
-                  acc[spec] = [];
-                }
-                acc[spec].push(subject);
-                return acc;
-              }, {});
-
-              return {
-                mode,
-                specializations: Object.entries(bySpecialization)
-                  .sort(([specA], [specB]) => {
-                    if (specA === 'Ogólne') return -1;
-                    if (specB === 'Ogólne') return 1;
-                    return specA.localeCompare(specB);
-                  })
-                  .map(([name, specializationSubjects]) => ({ name, subjects: specializationSubjects.sort((a, b) => a.name.localeCompare(b.name)) })),
-              };
-            }),
-        };
-      });
-  }, [enrichedSubjects]);
-
   const groupedClasses = useMemo(() => {
     const byMode = enrichedClasses.reduce((acc, c) => {
       const mode = c.tryb || 'Nieokreślony';
@@ -447,56 +300,7 @@ function AdminMenu({ user, onLogout }) {
       });
   }, [enrichedClasses]);
 
-  const groupedGroupsForView = useMemo(() => {
-    const groupsForView = enrichedClasses.map((c) => {
-        const assigned = groupsData.filter((g) => Number(g.zajecia_id) === Number(c.id));
-        return {
-            id: c.id,
-            subjectName: c.subjectNameForDisplay || '?',
-            roomName: rooms.find((r) => (r.id_sala ?? r.id) === c.salaId)?.nazwa || '-',
-            type: c.type,
-            time: c.time,
-            groupId: c.groupId,
-            count: assigned.length,
-            semestr: c.semestr || 'Nieprzypisany',
-            tryb: c.tryb || 'Nieokreślony',
-        };
-    });
-
-    const byMode = groupsForView.reduce((acc, group) => {
-        const mode = group.tryb;
-        if (!acc[mode]) {
-            acc[mode] = [];
-        }
-        acc[mode].push(group);
-        return acc;
-    }, {});
-
-    return Object.entries(byMode)
-        .sort(([modeA], [modeB]) => modeA.localeCompare(modeB))
-        .map(([mode, modeGroups]) => {
-            const bySemester = modeGroups.reduce((acc, group) => {
-                const sem = group.semestr;
-                if (!acc[sem]) {
-                    acc[sem] = [];
-                }
-                acc[sem].push(group);
-                return acc;
-            }, {});
-
-            return {
-                mode,
-                semesters: Object.entries(bySemester)
-                    .sort(([semA], [semB]) => String(semA).localeCompare(String(semB), 'pl', { numeric: true }))
-                    .map(([semester, groups]) => ({
-                        semester,
-                        groups: groups.sort((a, b) => a.subjectName.localeCompare(b.subjectName)),
-                    })),
-            };
-        });
-  }, [enrichedClasses, groupsData, rooms]);
-
-  async function fetchStudents() {
+  const fetchStudents = useCallback(async () => {
     try {
       const response = await apiFetch('/student', { cache: 'no-store' })
       if (!response.ok) {
@@ -515,9 +319,9 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
     }
-  }
+  }, [])
 
-  async function fetchGroupsData() {
+  const fetchGroupsData = useCallback(async () => {
     try {
       const response = await apiFetch('/grupa')
       if (!response.ok) throw new Error('Błąd pobierania danych grup')
@@ -526,9 +330,9 @@ function AdminMenu({ user, onLogout }) {
     } catch (err) {
       console.error(err)
     }
-  }
+  }, [])
 
-  async function fetchLecturers() {
+  const fetchLecturers = useCallback(async () => {
     try {
       const response = await apiFetch('/wykladowca')
       if (!response.ok) {
@@ -547,9 +351,9 @@ function AdminMenu({ user, onLogout }) {
     }catch (error) {
       console.error(error)
     }
-  }
+  }, [])
 
-  async function fetchSubjects() {
+  const fetchSubjects = useCallback(async () => {
     try {
       const response = await apiFetch('/przedmiot')
       if (!response.ok) {
@@ -576,9 +380,9 @@ function AdminMenu({ user, onLogout }) {
       console.error(error)
       setFormStatus({ type: 'error', message: error.message || 'Nie udało się pobrać listy przedmiotów' })
     }
-  }
+  }, [])
 
-  async function fetchRooms() {
+  const fetchRooms = useCallback(async () => {
     try {
       const response = await apiFetch('/sale')
       if (!response.ok) {
@@ -589,9 +393,9 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
     }
-  }
+  }, [])
 
-  const mapClassRowToState = (row) => ({
+  const mapClassRowToState = useCallback((row) => ({
     id: row.idzajecia ?? row.id ?? null,
     subjectId: row.przedmiot_id ?? null,
     subjectNameForDisplay: row.subject_name_for_display || row.subjectNameForDisplay || null,
@@ -613,9 +417,9 @@ function AdminMenu({ user, onLogout }) {
     tydzien_od: row.tydzien_od ?? null,
     tydzien_do: row.tydzien_do ?? null,
     cykl_tygodniowy: row.cykl_tygodniowy || 'co_tydzien',
-  })
+  }), [])
 
-  async function fetchClasses() {
+  const fetchClasses = useCallback(async () => {
     try {
       const response = await apiFetch('/zajecia', { cache: 'no-store' })
       if (!response.ok) {
@@ -626,20 +430,35 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
     }
-  }
+  }, [mapClassRowToState])
 
-  async function fetchPlanList() {
+  const fetchPlanList = useCallback(async () => {
     try {
-      const plans = await apiFetch('/plan/list')
-      setSavedPlans(Array.isArray(plans) ? plans : [])
+      const plans = await apiFetch('/plan/list');
+      const list = Array.isArray(plans) ? plans : [];
+      setSavedPlans(list)
       setDashboardPlanError('')
     } catch (error) {
       console.error(error)
       setDashboardPlanError(error.message || 'Nie udało się pobrać zapisanych planów.')
     }
-  }
+  }, [])
 
-  async function fetchSystemSettings() {
+  const fetchPendingReviewCount = useCallback(async () => {
+    if (!isDirector && !isMainAdministrator) {
+      setPendingReviewCount(0)
+      return
+    }
+    try {
+      const reviews = await apiFetch('/auth/plan-reviews')
+      const list = Array.isArray(reviews) ? reviews : []
+      setPendingReviewCount(list.filter((review) => review.status === 'pending_review').length)
+    } catch (error) {
+      console.error('Nie udało się pobrać liczby planów w poczekalni:', error)
+    }
+  }, [isDirector, isMainAdministrator])
+
+  const fetchSystemSettings = useCallback(async () => {
     try {
       const settings = await apiFetch('/auth/settings')
       setSystemSettings({
@@ -655,7 +474,55 @@ function AdminMenu({ user, onLogout }) {
     } finally {
       setSettingsLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    // Poprawiono i uproszczono logikę pobierania danych.
+    // Oryginalna implementacja nie pobierała wszystkich zależności dla niektórych widoków,
+    // co mogło prowadzić do błędów w renderowaniu i ukrywania przycisku "Przydziel do grupy".
+    // Teraz, dla kluczowych widoków, pobieramy komplet danych, aby zapewnić spójność.
+    const coreDataViews = ['students', 'lecturers', 'subjects', 'classes', 'groups', 'assignStudentToGroup', 'groupDetails', 'reports', null];
+    const formViews = ['addStudent', 'editStudent', 'addLecturer', 'editLecturer', 'addSubject', 'editSubject', 'addClass', 'editClass'];
+
+    const loadData = async () => {
+      if (coreDataViews.includes(activeView) || formViews.includes(activeView)) {
+        const requests = [
+          fetchStudents(),
+          fetchLecturers(),
+          fetchSubjects(),
+          fetchClasses(),
+          fetchRooms(),
+          fetchGroupsData(),
+        ];
+        if (activeView === null || activeView === 'reports') {
+          requests.push(fetchPlanList());
+        }
+        if (activeView === null && (isDirector || isMainAdministrator)) {
+          requests.push(fetchPendingReviewCount());
+        }
+        await Promise.all(requests).finally(() => setDashboardLoading(false));
+      } else if (activeView === 'rooms' || activeView === 'addRoom' || activeView === 'editRoom') {
+        await fetchRooms();
+      }
+      if (isMainAdministrator && (activeView === null || activeView === 'settings')) {
+        await fetchSystemSettings();
+      }
+    };
+    loadData();
+  }, [
+    activeView,
+    isMainAdministrator,
+    isDirector,
+    fetchStudents,
+    fetchLecturers,
+    fetchSubjects,
+    fetchClasses,
+    fetchRooms,
+    fetchGroupsData,
+    fetchPlanList,
+    fetchPendingReviewCount,
+    fetchSystemSettings,
+  ])
 
   const saveSystemSettings = async (settings) => {
     setSettingsSaving(true)
@@ -746,13 +613,13 @@ function AdminMenu({ user, onLogout }) {
     }
 
     if (target === 'student') {
-      let raw = null
-      let login = null
-      let haslo = null
-      let rok_semestr = null
-      let tryb = null
-      let specjalnosc = null
-      let zajecia_id = null
+      let raw
+      let login
+      let haslo
+      let rok_semestr
+      let tryb
+      let specjalnosc
+      let zajecia_id
       const emptyToNull = (v) => {
         if (v == null) return null
         if (typeof v === 'string' && v.trim() === '') return null
@@ -794,10 +661,10 @@ function AdminMenu({ user, onLogout }) {
     }
 
     if (target === 'lecturer') {
-      let userId = null
-      let imie = null
-      let nazwisko = null
-      let tytul = null
+      let userId
+      let imie
+      let nazwisko
+      let tytul
       if (Array.isArray(row)) {
         // expected order: imie, nazwisko, tytul_naukowy, uzytkownicy_id (optional)
         imie = row[0] || null
@@ -819,12 +686,12 @@ function AdminMenu({ user, onLogout }) {
     }
 
     if (target === 'subject') {
-      let lecturerId = null
-      let nazwa = null
-      let typ = null
-      let ilosc_godz = null
-      let semestr = null
-      let tryb = null
+      let lecturerId
+      let nazwa
+      let typ
+      let ilosc_godz
+      let semestr
+      let tryb
       if (Array.isArray(row)) {
         // expected order: nazwa, typ, ilosc_godz, wykladowca_id (optional)
         nazwa = row[0] || null
@@ -853,12 +720,12 @@ function AdminMenu({ user, onLogout }) {
     }
 
     if (target === 'class') {
-      let subjectId = null
-      let typ = null
-      let czas = null
-      let wykladowca_id = null
-      let sala_id = null
-      let grupa = null
+      let subjectId
+      let typ
+      let czas
+      let wykladowca_id
+      let sala_id
+      let grupa
       if (Array.isArray(row)) {
         // expected order: przedmiot_id, typ, czas, wykladowca_id, sala_id, grupa
         subjectId = row[0] || null
@@ -1114,11 +981,6 @@ function AdminMenu({ user, onLogout }) {
     </div>
   )
 
-  const handleFormChange = (event) => {
-    const { name, value } = event.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
-  }
-
   const handleLecturerFormChange = (event) => {
     const { name, value } = event.target
     setLecturerFormData((prev) => ({ ...prev, [name]: value }))
@@ -1340,7 +1202,6 @@ function AdminMenu({ user, onLogout }) {
         onChange={(fd) => setFormData(fd)}
         onCancel={() => setActiveView('students')}
         onSave={async (payload) => {
-          setSaving(true)
           setFormStatus({ type: '', message: '' })
           try {
             const response = await apiFetch('/student', {
@@ -1365,8 +1226,6 @@ function AdminMenu({ user, onLogout }) {
           } catch (err) {
             console.error(err)
             setFormStatus({ type: 'error', message: err.message || 'Błąd zapisu studenta' })
-          } finally {
-            setSaving(false)
           }
         }}
       />
@@ -1381,7 +1240,6 @@ function AdminMenu({ user, onLogout }) {
         student={selectedStudent}
         onCancel={() => setActiveView('students')}
         onSave={async (payload) => {
-          setSaving(true)
           setFormStatus({ type: '', message: '' })
           try {
             const response = await apiFetch(`/student/${selectedStudent.id}`, {
@@ -1406,8 +1264,6 @@ function AdminMenu({ user, onLogout }) {
           } catch (err) {
             console.error(err)
             setFormStatus({ type: 'error', message: err.message || 'Błąd zapisu studenta' })
-          } finally {
-            setSaving(false)
           }
         }}
       />
@@ -1416,7 +1272,6 @@ function AdminMenu({ user, onLogout }) {
   
 
   const handleSubmitLecturer = async (payload) => {
-    setSaving(true)
     setFormStatus({ type: '', message: '' })
     try {
       const url = selectedLecturer ? `/wykladowca/${selectedLecturer.id}` : '/wykladowca'
@@ -1449,8 +1304,6 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
       setFormStatus({ type: 'error', message: error.message || 'Błąd zapisu wykładowcy' })
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1520,7 +1373,6 @@ function AdminMenu({ user, onLogout }) {
   )
 
   const handleSubmitSubject = async (payload) => {
-    setSaving(true)
     setFormStatus({ type: '', message: '' })
     try {
       const url = selectedSubject ? `/przedmiot/${selectedSubject.id}` : '/przedmiot'
@@ -1554,8 +1406,6 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
       setFormStatus({ type: 'error', message: error.message || 'Błąd zapisu przedmiotu' })
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1654,19 +1504,9 @@ function AdminMenu({ user, onLogout }) {
     )
   )
 
-  const normalizeClassTime = (value) => {
-    if (typeof value !== 'string') return value ?? ''
-    const trimmed = value.trim()
-    if (/^([01]\d|2[0-3]):([0-5]\d)$/.test(trimmed)) {
-      return `${trimmed}:00`
-    }
-    return trimmed
-  }
-
   const handleSubmitClass = async (payload) => {
     const normalizeValue = (value, fallback = null) => (value !== undefined && value !== '' ? value : fallback)
 
-    setSaving(true)
     setFormStatus({ type: '', message: '' })
     try {
       const url = selectedClass ? `/zajecia/${selectedClass.id}` : '/zajecia'
@@ -1722,8 +1562,6 @@ function AdminMenu({ user, onLogout }) {
     } catch (error) {
       console.error(error)
       setFormStatus({ type: 'error', message: error.message || 'Błąd zapisu zajęć' })
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -1899,7 +1737,6 @@ function AdminMenu({ user, onLogout }) {
       onChange={setAssignStudentFormData}
       onCancel={() => setActiveView(assignGroupFromView)}
       onSave={async (payload) => {
-        setSaving(true);
         setFormStatus({ type: '', message: '' });
         try {
           const response = await apiFetch('/grupa', {
@@ -1920,8 +1757,6 @@ function AdminMenu({ user, onLogout }) {
           setAssignStudentFormData(prev => ({ ...prev, studentIds: [] }));
         } catch (err) {
           setFormStatus({ type: 'error', message: err.message });
-        } finally {
-          setSaving(false);
         }
       }}
       status={formStatus}
@@ -1936,7 +1771,7 @@ function AdminMenu({ user, onLogout }) {
     if (activeView === 'addClass') return renderClassFormView('Dodaj zajęcia')
     if (activeView === 'editClass') return renderClassFormView('Edytuj zajęcia')
 
-    if (activeView === 'deanGroups') return <DeanGroupsManager setFormStatus={setFormStatus} />
+    if (activeView === 'deanGroups') return <DeanGroupsManager />
     if (activeView === 'rooms') return (
       <RoomList
         style={pageStyle}
@@ -2067,7 +1902,7 @@ function AdminMenu({ user, onLogout }) {
           classes={enrichedClasses}
           rooms={rooms}
           groups={flatGroupsForView}
-          plans={savedPlans}
+          pendingReviewCount={pendingReviewCount}
           loading={dashboardLoading}
           planError={dashboardPlanError}
           academicYear={systemSettings.academicYear}

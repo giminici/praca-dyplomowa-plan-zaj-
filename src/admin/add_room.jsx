@@ -1,5 +1,3 @@
-import React from 'react'
-
 export default function AddRoom({ style, title = 'Dodaj salę', formData = {}, status = {}, onChange, onCancel, onSave }) {
   const handleChange = (e) => {
     const { name, value } = e.target

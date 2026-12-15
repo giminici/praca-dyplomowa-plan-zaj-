@@ -1158,9 +1158,17 @@ const addRectangleShapesToWorkbook = async (xlsxBuffer, shapes) => {
   return zip.generateAsync({ type: 'arraybuffer' });
 };
 
+const notifyExportStatus = (exportMeta, message) => {
+  if (typeof exportMeta?.onNotify === 'function') {
+    exportMeta.onNotify(message);
+    return;
+  }
+  console.warn(message);
+};
+
 const handleExportToExcel = async (scheduleData, daysOrder, dayLabelsMap, group, semester, customFileName, exportMeta) => {
   if (!scheduleData || scheduleData.length === 0) {
-    alert("Brak danych do wyeksportowania.");
+    notifyExportStatus(exportMeta, 'Brak danych do wyeksportowania.');
     return;
   }
 
@@ -1419,14 +1427,14 @@ const handleExportToExcel = async (scheduleData, daysOrder, dayLabelsMap, group,
 };
 
 const handleExportToPdf = async (scheduleData, daysOrder, dayLabelsMap, group, semester, customFileNameOrMeta, maybeMeta) => {
-  if (!scheduleData || scheduleData.length === 0) {
-    alert("Brak danych do wyeksportowania.");
-    return;
-  }
-
   const exportMeta = maybeMeta && typeof maybeMeta === 'object'
     ? maybeMeta
     : (customFileNameOrMeta && typeof customFileNameOrMeta === 'object' ? customFileNameOrMeta : {});
+  if (!scheduleData || scheduleData.length === 0) {
+    notifyExportStatus(exportMeta, 'Brak danych do wyeksportowania.');
+    return;
+  }
+
   const customFileName = typeof customFileNameOrMeta === 'string'
     ? customFileNameOrMeta
     : (typeof maybeMeta === 'string' ? maybeMeta : '');
@@ -1656,7 +1664,7 @@ const handleExportToPdf = async (scheduleData, daysOrder, dayLabelsMap, group, s
     await downloadPdfFromSvg(svgParts.join(''), finalFileName);
   } catch (error) {
     console.error('Błąd eksportu PDF:', error);
-    alert(error?.message || 'Nie udało się pobrać planu w formacie PDF.');
+    notifyExportStatus(exportMeta, error?.message || 'Nie udało się pobrać planu w formacie PDF.');
   }
 };
 
@@ -1852,6 +1860,7 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
   const [manualCatalogState, setManualCatalogState] = useState({ key: '', phase: 'idle' });
   const [manualPlanSwitching, setManualPlanSwitching] = useState(false);
   const [planSwitchStatus, setPlanSwitchStatus] = useState('');
+  const [exportStatus, setExportStatus] = useState('');
   const [showObjectiveBreakdown, setShowObjectiveBreakdown] = useState(false);
   const isPlanner = String(user?.rola || user?.role || '').toLowerCase() === 'planista';
   const historyPlanId = manualPlanId || (isEditing ? editingPlanId : null);
@@ -6316,24 +6325,33 @@ function ViewPlan({ user, plan = {}, stats, onClear, studyMode = 'STAC', initial
                         placeholder="np. plan_zajec_semestr_1"
                       />
                     </label>
-                    <button type="button" onClick={() => handleExportToExcel(schedule, (currentStudyMode === 'STAC' || currentStudyMode === 'ST') ? fullTimeDaysOrder : partTimeDaysOrder, dayLabels, activeGroupFilter, semesterForHeader, exportFileName, {
-                      semester: semesterForHeader,
-                      studyMode: currentStudyMode,
-                      specialization: selectedSpecializationFilter,
-                      group: activeGroupFilter,
-                      selectedPlanLabel,
-                    })}>
+                    <button type="button" onClick={() => {
+                      setExportStatus('');
+                      handleExportToExcel(schedule, (currentStudyMode === 'STAC' || currentStudyMode === 'ST') ? fullTimeDaysOrder : partTimeDaysOrder, dayLabels, activeGroupFilter, semesterForHeader, exportFileName, {
+                        semester: semesterForHeader,
+                        studyMode: currentStudyMode,
+                        specialization: selectedSpecializationFilter,
+                        group: activeGroupFilter,
+                        selectedPlanLabel,
+                        onNotify: setExportStatus,
+                      });
+                    }}>
                       📥 Eksportuj (Excel)
                     </button>
-                    <button type="button" onClick={() => handleExportToPdf(schedule, (currentStudyMode === 'STAC' || currentStudyMode === 'ST') ? fullTimeDaysOrder : partTimeDaysOrder, dayLabels, activeGroupFilter, semesterForHeader, exportFileName, {
-                      semester: semesterForHeader,
-                      studyMode: currentStudyMode,
-                      specialization: selectedSpecializationFilter,
-                      group: activeGroupFilter,
-                      selectedPlanLabel,
-                    })}>
+                    <button type="button" onClick={() => {
+                      setExportStatus('');
+                      handleExportToPdf(schedule, (currentStudyMode === 'STAC' || currentStudyMode === 'ST') ? fullTimeDaysOrder : partTimeDaysOrder, dayLabels, activeGroupFilter, semesterForHeader, exportFileName, {
+                        semester: semesterForHeader,
+                        studyMode: currentStudyMode,
+                        specialization: selectedSpecializationFilter,
+                        group: activeGroupFilter,
+                        selectedPlanLabel,
+                        onNotify: setExportStatus,
+                      });
+                    }}>
                       🖨️ Eksportuj (PDF)
                     </button>
+                    {exportStatus && <p className="plan-edit-status" role="status">{exportStatus}</p>}
               </div>
             </>
           )}

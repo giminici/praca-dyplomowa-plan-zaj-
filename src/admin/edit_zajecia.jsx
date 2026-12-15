@@ -1,7 +1,6 @@
-import React, { useMemo } from 'react'
 import CalendarDateField from './CalendarDateField.jsx';
 
-export default function EditZajecia({ style, title = 'Edytuj zajęcia', classData = {}, formData = {}, status = {}, subjects = [], rooms = [], lecturers = [], weekdays = [], classTypes = [], onChange, onCancel, onSave }) {
+export default function EditZajecia({ style, title = 'Edytuj zajęcia', formData = {}, status = {}, subjects = [], rooms = [], lecturers = [], weekdays = [], classTypes = [], onChange, onCancel, onSave }) {
   const handleChange = (e) => {
     const { name, options } = e.target;
     if (name === 'allowedDays') {
@@ -47,12 +46,6 @@ export default function EditZajecia({ style, title = 'Edytuj zajęcia', classDat
       allowedDays: formData.allowedDays || [],
     })
   }
-
-  const selectedSubjectTryb = useMemo(() => {
-    if (!formData.subjectId) return null
-    const subject = subjects.find(s => s.id === Number(formData.subjectId))
-    return subject?.tryb || null
-  }, [formData.subjectId, subjects])
 
   return (
     <div className="student-menu-page" style={style}>

@@ -39,6 +39,7 @@ function DirectorScheduleReview({ onBack }) {
   const [savingReview, setSavingReview] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [showAllPlans, setShowAllPlans] = useState(false);
 
   const [planId, ...planKeyParts] = selectedPlanValue.split('|');
   const planKey = planKeyParts.join('|');
@@ -55,6 +56,12 @@ function DirectorScheduleReview({ onBack }) {
   const pendingReviewCount = useMemo(() => plans.filter((plan) => (
     getPlanReview(plan, reviews)?.status === 'pending_review'
   )).length, [plans, reviews]);
+
+  const queuePlans = useMemo(() => sortedPlans.filter((plan) => {
+    const status = getPlanReview(plan, reviews)?.status || '';
+    return status === 'pending_review' || status === 'revision_requested';
+  }), [sortedPlans, reviews]);
+  const visiblePlans = showAllPlans ? sortedPlans : queuePlans;
 
   useEffect(() => {
     let active = true;
@@ -76,17 +83,11 @@ function DirectorScheduleReview({ onBack }) {
   }, []);
 
   useEffect(() => {
-    if (!selectedPlanValue) {
-      setPlanData(null);
-      setLoadedPlanValue('');
-      return undefined;
-    }
+    if (!selectedPlanValue) return undefined;
 
     const [selectedId, ...keyParts] = selectedPlanValue.split('|');
     const selectedKey = keyParts.join('|');
     let active = true;
-    setLoadingPlan(true);
-    setError('');
     apiFetch(`/plan/structured/${selectedId}?planKey=${encodeURIComponent(selectedKey)}`)
       .then(async (data) => {
         const overrides = await apiFetch(`/plan/${selectedId}/day-overrides`);
@@ -139,9 +140,7 @@ function DirectorScheduleReview({ onBack }) {
     }
   };
 
-  const currentStatus = selectedReview?.status
-    ? reviewStatusLabels[selectedReview.status]
-    : 'Oczekuje na decyzję';
+  const currentStatus = getReviewStatusLabel(selectedReview?.status);
 
   const formatCreatedDate = (date) => {
     if (!date) return 'Data niedostępna';
@@ -149,6 +148,19 @@ function DirectorScheduleReview({ onBack }) {
     return Number.isNaN(parsedDate.getTime())
       ? 'Data niedostępna'
       : parsedDate.toLocaleString('pl-PL');
+  };
+
+  const handlePreviewPlan = (planValue) => {
+    setSelectedPlanValue(planValue);
+    if (planValue !== selectedPlanValue) {
+      setPlanData(null);
+      setLoadedPlanValue('');
+      setLoadingPlan(Boolean(planValue));
+      setError('');
+    }
+    setComment('');
+    setIsReturningForRevision(false);
+    setMessage('');
   };
 
   return (
@@ -180,6 +192,31 @@ function DirectorScheduleReview({ onBack }) {
                   {pendingReviewCount === 1 ? ' harmonogram' : ' harmonogramów'} w poczekalni.
                 </p>
               )}
+              <div className="admin-form-actions" style={{ marginBottom: '0.75rem' }}>
+                <button
+                  type="button"
+                  className={showAllPlans ? 'admin-secondary-button' : ''}
+                  aria-pressed={!showAllPlans}
+                  onClick={() => setShowAllPlans(false)}
+                >
+                  Do rozpatrzenia ({queuePlans.length})
+                </button>
+                <button
+                  type="button"
+                  className={showAllPlans ? '' : 'admin-secondary-button'}
+                  aria-pressed={showAllPlans}
+                  onClick={() => setShowAllPlans(true)}
+                >
+                  Wszystkie warianty ({sortedPlans.length})
+                </button>
+              </div>
+              {visiblePlans.length === 0 ? (
+                <p className="empty-state">
+                  {showAllPlans
+                    ? 'Nie znaleziono zapisanych harmonogramów.'
+                    : 'Brak harmonogramów w poczekalni. Przełącz na „Wszystkie warianty”, aby zobaczyć wersje robocze i zatwierdzone.'}
+                </p>
+              ) : (
               <div className="admin-table-wrapper">
                 <table className="admin-table">
                   <thead>
@@ -191,7 +228,7 @@ function DirectorScheduleReview({ onBack }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedPlans.map((plan) => {
+                    {visiblePlans.map((plan) => {
                       const review = getPlanReview(plan, reviews);
                       return (
                         <tr key={plan.value}>
@@ -201,12 +238,7 @@ function DirectorScheduleReview({ onBack }) {
                           <td>
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedPlanValue(plan.value);
-                                setComment('');
-                                setIsReturningForRevision(false);
-                                setMessage('');
-                              }}
+                              onClick={() => handlePreviewPlan(plan.value)}
                               disabled={savingReview}
                             >
                               Podgląd
@@ -218,6 +250,7 @@ function DirectorScheduleReview({ onBack }) {
                   </tbody>
                 </table>
               </div>
+              )}
             </section>
 
             {selectedPlanValue && (
@@ -227,9 +260,15 @@ function DirectorScheduleReview({ onBack }) {
                 {selectedReview?.comment && (
                   <p><strong>Uwagi:</strong> {selectedReview.comment}</p>
                 )}
-                {selectedReview?.reviewedAt && (
+                {selectedReview?.status === 'pending_review' && selectedReview?.reviewedAt && (
                   <p className="admin-settings-help">
-                    Decyzja z {new Date(selectedReview.reviewedAt).toLocaleString('pl-PL')}
+                    Zgłoszono do rozpatrzenia {formatCreatedDate(selectedReview.reviewedAt)}
+                    {selectedReview.reviewedBy ? ` · ${selectedReview.reviewedBy}` : ''}
+                  </p>
+                )}
+                {['approved', 'revision_requested'].includes(selectedReview?.status) && selectedReview?.reviewedAt && (
+                  <p className="admin-settings-help">
+                    Decyzja z {formatCreatedDate(selectedReview.reviewedAt)}
                     {selectedReview.reviewedBy ? ` · ${selectedReview.reviewedBy}` : ''}
                   </p>
                 )}

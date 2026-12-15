@@ -213,15 +213,6 @@ const getAcademicYearOptions = () => {
   return options;
 };
 
-const getCurrentSemesterType = () => {
-  const month = new Date().getMonth(); // 0-11
-  // Semestr letni: Marzec (2) - Wrzesień (8)
-  if (month >= 2 && month <= 8) {
-    return 'letni';
-  }
-  return 'zimowy';
-};
-
 function Availability({ user }) {
   const [structuredAvailability, setStructuredAvailability] = useState({});
   const [loading, setLoading] = useState(false);
@@ -232,12 +223,10 @@ function Availability({ user }) {
   const [studyMode, setStudyMode] = useState('STAC');
 
   const userId = user?.id;
+  const visibleError = userId ? error : 'Brak informacji o zalogowanym użytkowniku.';
 
   useEffect(() => {
-    if (!userId) {
-      setError('Brak informacji o zalogowanym użytkowniku.');
-      return;
-    }
+    if (!userId) return;
 
     const findLecturerProfile = async () => {
       try {
@@ -344,7 +333,7 @@ function Availability({ user }) {
         <p>Dostępność obejmuje wszystkie semestry w wybranym roku akademickim i trybie studiów.</p>
 
         {loading && <p>Ładowanie...</p>}
-        {error && <p className="error-message">{error}</p>}
+        {visibleError && <p className="error-message">{visibleError}</p>}
         {message && <p className="success-message">{message}</p>}
 
         {!loading && (

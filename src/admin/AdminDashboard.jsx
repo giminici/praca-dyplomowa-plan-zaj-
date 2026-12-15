@@ -14,7 +14,7 @@ export default function AdminDashboard({
   classes,
   rooms,
   groups,
-  plans,
+  pendingReviewCount = 0,
   loading,
   planError,
   academicYear,
@@ -76,6 +76,25 @@ export default function AdminDashboard({
           {permissions.includes('groups') && <DashboardMetric label="Grupy" value={loading ? '…' : groups.length} onClick={() => onNavigate('groups')} />}
         </div>
       </section>
+
+      {(isDirector || isMainAdministrator) && pendingReviewCount > 0 && (
+        <section className="student-plan-card admin-dashboard-alerts">
+          <div className="plan-header">
+            <div>
+              <h2>Plany do zatwierdzenia</h2>
+              <p className="plan-subtitle">Warianty przekazane przez planistę czekają na decyzję.</p>
+            </div>
+          </div>
+          <ul>
+            <li>
+              <span>
+                <strong>{pendingReviewCount}</strong> — {pendingReviewCount === 1 ? 'harmonogram oczekuje' : 'harmonogramów oczekuje'} na rozpatrzenie w poczekalni
+              </span>
+              <button type="button" onClick={() => onNavigate('directorPlans')}>Przejdź do kolejki</button>
+            </li>
+          </ul>
+        </section>
+      )}
 
       {canViewDataQuality && (
         <section className="student-plan-card admin-dashboard-alerts">

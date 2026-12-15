@@ -286,6 +286,10 @@ const getBestLecturerAvailability = (lecturerId, item, availabilityByLecturerId,
   const itemSpec = String(item.specjalnosc || '').trim();
   const annualAvailability = allAvailabilitiesForLecturer[`ALL|${itemMode}|`];
   if (annualAvailability) return annualAvailability;
+  const annualSpecializedAvailability = itemSpec
+    ? allAvailabilitiesForLecturer[`ALL|${itemMode}|${itemSpec}`]
+    : null;
+  if (annualSpecializedAvailability) return annualSpecializedAvailability;
   const selectedSemesters = Array.isArray(preferences?.selectedSemesters)
     ? preferences.selectedSemesters.map(String).filter(Boolean)
     : [];
@@ -322,23 +326,6 @@ const hasUsableLecturerAvailability = (lecturerId, item, availabilityByLecturerI
 
   return Object.keys(availability.slots || {}).length > 0
     || Object.values(availability.segmentRanges || {}).some((ranges) => Array.isArray(ranges) && ranges.length > 0);
-};
-
-const matchesSemesterFilter = (rowSemester, filterSemester) => {
-  if (!filterSemester) return true;
-
-  const subjectSemesters = getPlannerEquivalentSemesters(rowSemester);
-  const filterSemesters = Array.isArray(filterSemester)
-    ? filterSemester.map(String).filter(Boolean)
-    : Array.isArray(filterSemester?.semestrs)
-      ? filterSemester.semestrs.map(String).filter(Boolean)
-      : [String(filterSemester).trim()].filter(Boolean);
-
-  if (subjectSemesters.length > 0 && filterSemesters.length > 0) {
-    return subjectSemesters.some((sem) => filterSemesters.includes(sem));
-  }
-
-  return String(rowSemester || '').trim() === String(filterSemester || '').trim();
 };
 
 const matchesCourseFilter = (row = {}, filters = []) => {
@@ -485,16 +472,6 @@ const isLecturerAvailable = (lecturerId, item, day, start, duration, availabilit
   }
 
   return true;
-};
-
-const hasLecturerAvailabilitySlot = (lecturerId, slotKey, availabilityByLecturerId) => {
-  const byId = availabilityByLecturerId && availabilityByLecturerId[lecturerId];
-  if (!byId) return false;
-  for (const semKey of Object.keys(byId)) {
-    const availability = byId[semKey];
-    if (availability && availability.slots && availability.slots[slotKey] === true) return true;
-  }
-  return false;
 };
 
 const isDifferentLecturerSameAvailability = (placed, assignment, availabilityByLecturerId) => {
@@ -720,7 +697,7 @@ const scorePlacement = (assignment, currentPlan, preferences, dayUsage, morningS
       if (!val) return null;
       const d = new Date(val);
       return Number.isFinite(d.getTime()) ? d.getTime() : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   };
@@ -728,7 +705,7 @@ const scorePlacement = (assignment, currentPlan, preferences, dayUsage, morningS
   const normalizeGroupSet = (groupValue) => {
     if (groupValue == null) return new Set();
     const raw = Array.isArray(groupValue) ? groupValue.join(',') : String(groupValue);
-    const items = raw.split(/\s*[,+\/;&]\s*/);
+    const items = raw.split(/\s*[,+/;&]\s*/);
     return new Set(items.map((value) => String(value || '').trim()).filter(Boolean));
   };
 
@@ -817,7 +794,6 @@ const scorePlacement = (assignment, currentPlan, preferences, dayUsage, morningS
     }
 
     const sameLecturer = placed.lecturerId != null && placed.lecturerId === assignment.lecturerId;
-    const sameType = (placed.type || '').trim().toLowerCase() === (assignment.type || '').trim().toLowerCase();
     const commonStudents = haveCommonStudents(placed.students, assignment.students);
     const commonGroup = haveCommonGroup(placed.group, assignment.group);
     const sameLecturerSameSegment = sameLecturer && isInSameAvailabilitySegment(placed, assignment, availabilityByLecturerId);
@@ -1028,7 +1004,7 @@ const canPlace = (assignment, currentPlan, availabilityByLecturerId = {}, prefer
         if (!val) return null;
         const d = new Date(val);
         return Number.isFinite(d.getTime()) ? d.getTime() : null;
-      } catch (e) {
+      } catch {
         return null;
       }
     };
@@ -1043,7 +1019,7 @@ const canPlace = (assignment, currentPlan, availabilityByLecturerId = {}, prefer
       const normalizeGroupSet = (groupValue) => {
         if (groupValue == null) return new Set();
         const raw = Array.isArray(groupValue) ? groupValue.join(',') : String(groupValue);
-        const items = raw.split(/\s*[,+\/;&]\s*/);
+        const items = raw.split(/\s*[,+/;&]\s*/);
         return new Set(items.map((value) => String(value || '').trim()).filter(Boolean));
       };
 
@@ -1546,13 +1522,6 @@ const buildSelectionResults = (
       return new Set(String(specString || '').split('+').map((part) => part.trim()).filter(Boolean));
   };
 
-  const isSubset = (subset, superset) => {
-      for (const value of subset) {
-          if (!superset.has(value)) return false;
-      }
-      return true;
-  };
-
   const getSelectionPredicate = (selection) => {
       const [semestrNum, tryb, specjalnosc] = selection.split('|');
       const selectionSemesters = getPlannerEquivalentSemesters(semestrNum);
@@ -1588,7 +1557,6 @@ const buildSelectionResults = (
       });
 
       const specSelections = selectionMeta.filter(({ specSet }) => specSet.size > 0);
-      const generalSelection = selectionMeta.find(({ specSet }) => specSet.size === 0);
       const selectionPreferences = { ...preferences, studyMode: groupMode };
 
       const createViewForSelection = (selection) => {
@@ -1671,7 +1639,7 @@ const buildSelectionResults = (
   return results;
 };
 
-const getDaySlots = (allowedSlotsByDay, day) => { // eslint-disable-line no-unused-vars
+const getDaySlots = (allowedSlotsByDay, day) => {
   if (Array.isArray(allowedSlotsByDay)) return allowedSlotsByDay;
   if (allowedSlotsByDay && Array.isArray(allowedSlotsByDay[day])) return allowedSlotsByDay[day];
   if (allowedSlotsByDay && allowedSlotsByDay[day]) return allowedSlotsByDay[day];
@@ -1792,7 +1760,7 @@ const summarizeUnscheduledReasons = (items) => {
 };
 
 const getItemPlacementCapacity = (item, allowedDays, allowedSlotsByDay, preferences, availabilityByLecturerId = {}, allowedRoomIds = [], endMinutes, roomCapacities = {}) => {
-  let capacity = 0; // eslint-disable-line no-unused-vars
+  let capacity = 0;
 
   for (const day of allowedDays) {
     const daySlots = getCandidateStarts(day, allowedSlotsByDay, endMinutes);
@@ -1800,9 +1768,7 @@ const getItemPlacementCapacity = (item, allowedDays, allowedSlotsByDay, preferen
       if (start + item.duration > endMinutes) continue;
       if (!isLecturerAvailable(item.lecturerId, item, day, start, item.duration, availabilityByLecturerId)) continue;
 
-      for (const roomId of getEligibleRoomIds(item, allowedRoomIds, roomCapacities)) {
-        capacity += 1;
-      }
+      capacity += getEligibleRoomIds(item, allowedRoomIds, roomCapacities).length;
     }
   }
 
@@ -1821,7 +1787,7 @@ const getUsageStats = (plan, preferences) => {
     dayUsage[assignment.day] += 1;
     if (preferences.studyMode === 'STAC') {
       const startHour = Math.floor(assignment.start / 60);
-      if (morningStartHourUsage.hasOwnProperty(startHour)) {
+      if (Object.prototype.hasOwnProperty.call(morningStartHourUsage, startHour)) {
         morningStartHourUsage[startHour] += 1;
       }
     }
@@ -1830,7 +1796,7 @@ const getUsageStats = (plan, preferences) => {
   return { dayUsage, morningStartHourUsage };
 };
 
-const buildAssignment = (item, day, start, roomId, roomNamesMap) => ({ // eslint-disable-line no-unused-vars
+const buildAssignment = (item, day, start, roomId, roomNamesMap) => ({
   courseId: item.id,
   sourceId: item.originalId ?? item.id,
   subjectId: item.subjectId,
@@ -1856,9 +1822,8 @@ const buildAssignment = (item, day, start, roomId, roomNamesMap) => ({ // eslint
   cykl_tygodniowy: item.cykl_tygodniowy,
 });
 
-const findPlacementAtSlot = (item, currentPlan, day, start, preferences, availabilityByLecturerId, allowedRoomIds, roomNamesMap, endMinutes, assignmentsByDay = null, roomCapacities = {}) => { // eslint-disable-line no-unused-vars
+const findPlacementAtSlot = (item, currentPlan, day, start, preferences, availabilityByLecturerId, allowedRoomIds, roomNamesMap, endMinutes, assignmentsByDay = null, roomCapacities = {}) => {
   if (start + item.duration > endMinutes) return null;
-  const availability = getBestLecturerAvailability(item.lecturerId, item, availabilityByLecturerId, preferences);
   if (!isLecturerAvailable(item.lecturerId, item, day, start, item.duration, availabilityByLecturerId)) return null;
 
   for (const roomId of getEligibleRoomIds(item, allowedRoomIds, roomCapacities)) {
@@ -1871,7 +1836,7 @@ const findPlacementAtSlot = (item, currentPlan, day, start, preferences, availab
   return null;
 };
 
-const findBestPlacement = (item, currentPlan, preferences, allowedDays, allowedSlotsByDay, availabilityByLecturerId, allowedRoomIds, roomNamesMap, endMinutes, candidateStartsByDay = null, assignmentsByDay = null, roomCapacities = {}) => { // eslint-disable-line no-unused-vars
+const findBestPlacement = (item, currentPlan, preferences, allowedDays, allowedSlotsByDay, availabilityByLecturerId, allowedRoomIds, roomNamesMap, endMinutes, candidateStartsByDay = null, assignmentsByDay = null, roomCapacities = {}) => {
   const usage = getUsageStats(currentPlan, preferences);
   let best = null;
 
@@ -1972,7 +1937,7 @@ const solveSchedule = (items, allowedDays, allowedSlotsByDay, preferences, avail
     getItemPlacementCapacity(item, allowedDays, candidateStartsByDay, preferences, availabilityByLecturerId, allowedRoomIds, endMinutes, roomCapacities),
   ]));
 
-  const orderedItems = [...uniqueItems].sort((a, b) => { // eslint-disable-line
+  const orderedItems = [...uniqueItems].sort((a, b) => {
     const lecturePriorityDifference = lectureWithAvailabilityPriority(b) - lectureWithAvailabilityPriority(a);
     if (lecturePriorityDifference !== 0) return lecturePriorityDifference;
 
@@ -2867,6 +2832,75 @@ const filterClassesForScheduling = (rows = [], options = {}) => {
   });
 };
 
+const buildLecturerAvailabilityMap = (availabilityRows = []) => {
+  const availabilityByLecturerId = {};
+
+  for (const row of availabilityRows) {
+    const lecturerId = toSafeInteger(row.wykladowca_id);
+    if (!lecturerId) continue;
+
+    if (!availabilityByLecturerId[lecturerId]) {
+      availabilityByLecturerId[lecturerId] = {};
+    }
+
+    const semKey = `${row.semestr_numer}|${normalizeStudyMode(row.tryb_studiow)}|${String(row.specjalnosc || '').trim()}`;
+    const availability = row.availability && typeof row.availability === 'object' ? row.availability : {};
+    const slots = {};
+    const rawSegmentRanges = {};
+
+    for (const [day, dayConfig] of Object.entries(availability)) {
+      const normalizedDay = normalizeDay(day);
+      if (!normalizedDay || !dayConfig || typeof dayConfig !== 'object') continue;
+      if (dayConfig.enabled === false) continue;
+
+      for (const segment of Array.isArray(dayConfig.segments) ? dayConfig.segments : []) {
+        if (!segment?.start || !segment?.end) continue;
+        const startMinutesValue = parseTime(segment.start);
+        const endMinutesValue = parseTime(segment.end);
+        if (startMinutesValue == null || endMinutesValue == null || endMinutesValue <= startMinutesValue) continue;
+
+        if (!rawSegmentRanges[normalizedDay]) {
+          rawSegmentRanges[normalizedDay] = [];
+        }
+        rawSegmentRanges[normalizedDay].push({ start: startMinutesValue, end: endMinutesValue });
+
+        for (let current = startMinutesValue; current < endMinutesValue; current += 15) {
+          slots[`${normalizedDay}|${current}`] = true;
+        }
+      }
+    }
+    const mergedSegmentRanges = {};
+    const mergedSegmentStarts = {};
+
+    for (const [day, ranges] of Object.entries(rawSegmentRanges)) {
+      const sortedRanges = [...ranges].sort((a, b) => a.start - b.start);
+      const merged = [];
+
+      for (const range of sortedRanges) {
+        const last = merged[merged.length - 1];
+        if (!last || range.start > last.end) {
+          merged.push({ ...range });
+        } else if (range.end > last.end) {
+          last.end = range.end;
+        }
+      }
+
+      mergedSegmentRanges[day] = merged;
+      mergedSegmentStarts[day] = new Set(merged.map((range) => range.start));
+    }
+
+    availabilityByLecturerId[lecturerId][semKey] = {
+      explicit: true,
+      slots,
+      segmentStarts: mergedSegmentStarts,
+      segmentRanges: mergedSegmentRanges,
+      rawSegmentRanges,
+    };
+  }
+
+  return availabilityByLecturerId;
+};
+
 async function generateAndSavePlan(options, pool, onProgress) {
   let client;
   const generationStartedAt = process.hrtime.bigint();
@@ -3124,68 +3158,10 @@ async function generateAndSavePlan(options, pool, onProgress) {
           [lecturerIdsToLoad, currentAcademicYear]
         );
 
-        for (const row of availabilityRows.rows) {
-          const lecturerId = toSafeInteger(row.wykladowca_id);
-          if (!lecturerId) continue;
-
-          if (!availabilityByLecturerId[lecturerId]) {
-            availabilityByLecturerId[lecturerId] = {};
-          }
-
-          const semKey = `${row.semestr_numer}|${normalizeStudyMode(row.tryb_studiow)}|${String(row.specjalnosc || '').trim()}`;
-          const availability = row.availability && typeof row.availability === 'object' ? row.availability : {};
-          const slots = {};
-          const segmentStarts = {};
-          const rawSegmentRanges = {};
-
-          for (const [day, dayConfig] of Object.entries(availability)) {
-            const normalizedDay = normalizeDay(day);
-            if (!normalizedDay || !dayConfig || typeof dayConfig !== 'object') continue;
-
-            for (const segment of Array.isArray(dayConfig.segments) ? dayConfig.segments : []) {
-              if (!segment?.start || !segment?.end) continue;
-              const startMinutesValue = parseTime(segment.start);
-              const endMinutesValue = parseTime(segment.end);
-              if (startMinutesValue == null || endMinutesValue == null || endMinutesValue <= startMinutesValue) continue;
-
-              if (!rawSegmentRanges[normalizedDay]) {
-                rawSegmentRanges[normalizedDay] = [];
-              }
-              rawSegmentRanges[normalizedDay].push({ start: startMinutesValue, end: endMinutesValue });
-
-              for (let current = startMinutesValue; current < endMinutesValue; current += 15) {
-                slots[`${normalizedDay}|${current}`] = true;
-              }
-            }
-          }
-          const mergedSegmentRanges = {};
-          const mergedSegmentStarts = {};
-
-          for (const [day, ranges] of Object.entries(rawSegmentRanges)) {
-            const sortedRanges = [...ranges].sort((a, b) => a.start - b.start);
-            const merged = [];
-
-            for (const range of sortedRanges) {
-              const last = merged[merged.length - 1];
-              if (!last || range.start > last.end) {
-                merged.push({ ...range });
-              } else if (range.end > last.end) {
-                last.end = range.end;
-              }
-            }
-
-            mergedSegmentRanges[day] = merged;
-            mergedSegmentStarts[day] = new Set(merged.map((range) => range.start));
-          }
-
-          availabilityByLecturerId[lecturerId][semKey] = {
-            explicit: true,
-            slots,
-            segmentStarts: mergedSegmentStarts,
-            segmentRanges: mergedSegmentRanges,
-            rawSegmentRanges,
-          };
-        }
+        Object.assign(
+          availabilityByLecturerId,
+          buildLecturerAvailabilityMap(availabilityRows.rows)
+        );
       } catch (error) {
         console.warn('Could not load lecturer availability, proceeding without it.', error.message);
       }
@@ -3387,7 +3363,7 @@ async function generateAndSavePlan(options, pool, onProgress) {
     if (client) {
       try {
         await client.query('ROLLBACK');
-      } catch (rollbackError) {
+      } catch {
         // ignore
       }
     }
@@ -3414,6 +3390,7 @@ module.exports = {
   ensureObjectiveBreakdown,
   calculatePlanStats,
   getBestLecturerAvailability,
+  buildLecturerAvailabilityMap,
   matchesCourseFilter,
   filterClassesForScheduling,
   buildSelectionResults,

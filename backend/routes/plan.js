@@ -30,7 +30,6 @@ const { getCurrentGeneratedPlanLecturerEntries } = require('../common/generated-
 const { getGenerationProgress, updateGenerationProgress } = require('../common/generation-progress');
 const {
   getOpenSlotSuggestions,
-  hasScheduleTimeOverlap,
   hasDeclaredAvailability,
   inspectMoveResolution,
 } = require('../common/conflict-resolution');
@@ -117,8 +116,6 @@ const normalizePlanDay = (value) => String(value || '')
   .replace(/\p{Diacritic}/gu, '')
   .trim()
   .toLowerCase();
-const normalizePlanCourseId = (value) => String(value ?? '').trim().match(/^(\d+)(?:-\d+)?$/)?.[1]
-  || String(value ?? '').trim();
 const getCurrentAcademicYear = () => {
   const now = new Date();
   const year = now.getFullYear();
@@ -263,46 +260,6 @@ const removeGeneratedPlanVariant = async (client, semester, studyMode, specializ
           [row.id_plan, obsoleteCourseIds]
         );
       }
-    }
-    removedPlanCount += 1;
-  }
-
-  return removedPlanCount;
-};
-
-const removeManualPlanVariant = async (client, semester, studyMode, specialization) => {
-  const manualPlans = await client.query(
-    `SELECT p.id_plan, r.zawartosc
-     FROM plan p
-     JOIN raport r ON r.plan_id_fk = p.id_plan
-     WHERE r.zawartosc->'metadata'->>'manual' = 'true'
-     FOR UPDATE OF p, r`
-  );
-  let removedPlanCount = 0;
-
-  for (const row of manualPlans.rows) {
-    const report = parseReportContent(row.zawartosc);
-    const results = report?.results;
-    if (!results || typeof results !== 'object' || Array.isArray(results)) continue;
-
-    const matchingKeys = Object.keys(results).filter((key) => (
-      matchesPlanVariant(key, semester, studyMode, specialization)
-    ));
-    if (matchingKeys.length === 0) continue;
-
-    matchingKeys.forEach((key) => {
-      delete results[key];
-    });
-
-    if (Object.keys(results).length === 0) {
-      await client.query('DELETE FROM plan_zajec WHERE plan_id = $1', [row.id_plan]);
-      await client.query('DELETE FROM raport WHERE plan_id_fk = $1', [row.id_plan]);
-      await client.query('DELETE FROM plan WHERE id_plan = $1', [row.id_plan]);
-    } else {
-      await client.query(
-        'UPDATE raport SET zawartosc = $2::jsonb WHERE plan_id_fk = $1',
-        [row.id_plan, JSON.stringify(report)]
-      );
     }
     removedPlanCount += 1;
   }
@@ -485,7 +442,7 @@ const synchronizeSharedLecturesFromCounterparts = async (client, { semester, stu
 
 const removeSharedLecturesFromCounterparts = async (
   client,
-  { semester, studyMode, specialization, courseIds, targetSpecializations }
+  { semester, studyMode, courseIds, targetSpecializations }
 ) => {
   const safeCourseIds = [...new Set(courseIds.map(toSafeInteger).filter((id) => id != null))];
   if (targetSpecializations.length === 0 || safeCourseIds.length === 0) return false;
@@ -1556,7 +1513,6 @@ router.put('/:id/move', async (req, res) => {
   const courseId = getPlanEntryZajeciaId({ courseId: reportCourseId });
   const planEntryId = req.body?.planEntryId == null ? null : toSafeInteger(req.body.planEntryId);
   const validateConflictResolution = req.body?.validateConflictResolution === true;
-  const preventParallel = false;
   const requestedPlanKey = req.body?.planKey;
   const sourceLane = Number.isSafeInteger(Number(req.body?.sourceLane)) && Number(req.body?.sourceLane) >= 0
     ? Number(req.body.sourceLane)
@@ -1683,7 +1639,6 @@ router.put('/:id/move', async (req, res) => {
     );
     const selectedReportEntry = reportEntry || reportEntries.find(matchesReportSourceLocation) || null;
     const reportMetadata = reportContent?.metadata || {};
-    const scheduleEntries = await getCurrentPlanScheduleEntries(client, [planId]);
     if (validateConflictResolution) {
       const selectedVariant = reportContent?.results?.[requestedPlanKey];
       const variantEntries = Array.isArray(selectedVariant?.plan) ? selectedVariant.plan : [];
@@ -2105,7 +2060,7 @@ router.put(['/:id/swap', '/:id/move-together'], async (req, res) => {
         time: `${startTime} - ${endTime}`,
       }));
 
-      for (const [index, destination] of destinations.entries()) {
+      for (const destination of destinations) {
         const { entry, day, startTime, endTime } = destination;
         const sourceStartTime = String(entry.start_time).slice(0, 5);
         const validation = await inspectMoveResolution(
@@ -3468,7 +3423,8 @@ router.put('/:id/resize', async (req, res) => {
     }
     const progress = getGenerationProgress(req.params.id);
     if (!progress) return res.status(404).json({ error: 'Nie znaleziono postępu generowania' });
-    const { updatedAt, ...publicProgress } = progress;
+    const publicProgress = { ...progress };
+    delete publicProgress.updatedAt;
     return res.json(publicProgress);
   });
 
@@ -3948,12 +3904,6 @@ router.post('/:id/manual-entry', async (req, res) => {
   const startTime = req.body?.startTime;
   const duration = Number(req.body?.duration);
   const planKey = String(req.body?.planKey || '');
-  const adjacentToPlanEntryId = req.body?.adjacentToPlanEntryId == null
-    ? null
-    : toSafeInteger(req.body.adjacentToPlanEntryId);
-  const adjacentTo = req.body?.adjacentTo && typeof req.body.adjacentTo === 'object'
-    ? req.body.adjacentTo
-    : null;
   const allowedDays = ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'];
   if (planId == null || courseId == null || (req.body?.roomId != null && req.body.roomId !== '' && roomId == null)
     || !allowedDays.includes(day) || !/^\d{2}:\d{2}$/.test(startTime || '')

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
 export default function LecturerList({
   style,
@@ -95,23 +96,6 @@ export default function LecturerList({
     })
   }, [filteredLecturers, sortConfig])
 
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th
-        onClick={() => requestSort(sortKey)}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', userSelect: 'none' }}
-      >
-        {label}
-        {arrow}
-      </th>
-    )
-  }
-
   return (
     <div className="student-menu-page" style={style}>
       <div className="student-menu-header">
@@ -172,13 +156,13 @@ export default function LecturerList({
           <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="ID" sortKey="id" />
+                <SortHeader label="ID" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
                 <th>L.P.</th>
-                <SortHeader label="Imię" sortKey="firstName" />
-                <SortHeader label="Nazwisko" sortKey="lastName" />
-                <SortHeader label="Login" sortKey="login" />
-                <SortHeader label="Użytkownik ID" sortKey="userId" />
-                <SortHeader label="Tytuł" sortKey="title" />
+                <SortHeader label="Imię" sortKey="firstName" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Nazwisko" sortKey="lastName" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Login" sortKey="login" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Użytkownik ID" sortKey="userId" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Tytuł" sortKey="title" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>

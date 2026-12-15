@@ -19,7 +19,7 @@ app.use(express.json());
 app.use((req, res, next) => {
   try {
     console.log('[HTTP]', req.method, req.originalUrl || req.url)
-  } catch (e) {
+  } catch {
     // ignore
   }
   next()
@@ -63,6 +63,7 @@ app.use((err, req, res, next) => {
 });
 
 // Globalny error handler
+// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ message: 'Wewnętrzny błąd serwera' });
