@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import PlanViewer from '../planist/PlanViewer.jsx';
+import PlanVersionCompare from './PlanVersionCompare.jsx';
 import { apiFetch } from '../api';
 import '../App.css';
 
@@ -32,6 +33,8 @@ function DirectorScheduleReview({ onBack }) {
   const [planData, setPlanData] = useState(null);
   const [loadedPlanValue, setLoadedPlanValue] = useState('');
   const [reviews, setReviews] = useState([]);
+  const [reviewHistory, setReviewHistory] = useState([]);
+  const [historyError, setHistoryError] = useState('');
   const [comment, setComment] = useState('');
   const [isReturningForRevision, setIsReturningForRevision] = useState(false);
   const [loadingPlans, setLoadingPlans] = useState(true);
@@ -88,6 +91,22 @@ function DirectorScheduleReview({ onBack }) {
     const [selectedId, ...keyParts] = selectedPlanValue.split('|');
     const selectedKey = keyParts.join('|');
     let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setReviewHistory([]);
+      setHistoryError('');
+    });
+    const historyQuery = new URLSearchParams({
+      planId: String(selectedId),
+      planKey: selectedKey,
+    });
+    apiFetch(`/auth/plan-reviews/history?${historyQuery}`)
+      .then((items) => {
+        if (active) setReviewHistory(Array.isArray(items) ? items : []);
+      })
+      .catch((loadError) => {
+        if (active) setHistoryError(loadError.message || 'Nie udało się pobrać historii decyzji.');
+      });
     apiFetch(`/plan/structured/${selectedId}?planKey=${encodeURIComponent(selectedKey)}`)
       .then(async (data) => {
         const overrides = await apiFetch(`/plan/${selectedId}/day-overrides`);
@@ -133,6 +152,13 @@ function DirectorScheduleReview({ onBack }) {
         : 'Harmonogram został cofnięty do poprawy.');
       setComment('');
       setIsReturningForRevision(false);
+      const historyQuery = new URLSearchParams({
+        planId: String(planId),
+        planKey,
+      });
+      apiFetch(`/auth/plan-reviews/history?${historyQuery}`)
+        .then((items) => setReviewHistory(Array.isArray(items) ? items : []))
+        .catch(() => {});
     } catch (saveError) {
       setError(saveError.message || 'Nie udało się zapisać decyzji.');
     } finally {
@@ -272,6 +298,25 @@ function DirectorScheduleReview({ onBack }) {
                     {selectedReview.reviewedBy ? ` · ${selectedReview.reviewedBy}` : ''}
                   </p>
                 )}
+                <section className="plan-review-history" aria-labelledby="plan-review-history-title">
+                  <h3 id="plan-review-history-title">Historia decyzji</h3>
+                  {historyError && <p className="form-notice form-error" role="alert">{historyError}</p>}
+                  {!historyError && reviewHistory.length === 0 && (
+                    <p className="admin-settings-help">Brak zapisanych decyzji dla tego wariantu.</p>
+                  )}
+                  {reviewHistory.length > 0 && (
+                    <ul className="plan-review-history__list">
+                      {reviewHistory.map((item) => (
+                        <li key={item.id}>
+                          <strong>{reviewStatusLabels[item.status] || item.status}</strong>
+                          {item.reviewedBy ? ` · ${item.reviewedBy}` : ''}
+                          {item.reviewedAt ? ` · ${formatCreatedDate(item.reviewedAt)}` : ''}
+                          {item.comment && <p>{item.comment}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
                 <div className="admin-form-actions">
                   <button
                     type="button"
@@ -331,7 +376,10 @@ function DirectorScheduleReview({ onBack }) {
 
             {loadingPlan && <p role="status">Ładowanie harmonogramu…</p>}
             {!loadingPlan && planData && loadedPlanValue === selectedPlanValue && (
-              <PlanViewer plansData={planData} showVariantSelector={false} />
+              <>
+                <PlanVersionCompare planId={Number(planId)} planKey={planKey} />
+                <PlanViewer plansData={planData} showVariantSelector={false} />
+              </>
             )}
           </>
         )}

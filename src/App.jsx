@@ -7,6 +7,7 @@ import LecturerMenu from './lecturer/Menu.jsx'
 import AdminMenu from './admin/Menu.jsx'
 import PlanistMenu from './planist/Menu.jsx'
 import GuestPlan from './public/GuestPlan.jsx'
+import NotificationBell from './shared/NotificationBell.jsx'
 import { getAppRoute, navigateToAppRoute } from './browserNavigation.js'
 
 const ScheduleStyles = () => (
@@ -187,6 +188,7 @@ function App() {
       return (
         <>
           <ScheduleStyles />
+          <NotificationBell />
           <MenuComponent
             user={user}
             onLogout={handleLogout}

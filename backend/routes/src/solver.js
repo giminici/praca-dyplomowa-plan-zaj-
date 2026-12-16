@@ -31,7 +31,8 @@ export async function buildAndSolve(input) {
         maxTimeSeconds = 50.0,
     } = input;
     for (const z of zajecia) {
-        if (!Number.isFinite(z.durationMinutes) || z.durationMinutes <= 0) {
+        if (z.durationMinutes == null) continue;
+        if (!Number.isFinite(Number(z.durationMinutes)) || Number(z.durationMinutes) <= 0) {
             throw new Error(`Nieprawidłowy durationMinutes dla lekcji ${z.id}`);
         }
     }
@@ -221,10 +222,7 @@ export async function buildAndSolve(input) {
         }
         for (let s = 0; s < numSlots; s++) {
             const occupiedSlots = occupiedSlotsByLessonAndStartSlot.get(`${lesson.id}|${s}`);
-            const durationMinutes = Number(lesson.durationMinutes) || 15;
-            const fitsInDay = occupiedSlots.length > 0
-                && slotEndMinutes[occupiedSlots[occupiedSlots.length - 1]] >= slotMinutes[s] + durationMinutes;
-            const lecturerAvailable = fitsInDay && occupiedSlots.every((occupiedSlot) => (
+            const lecturerAvailable = occupiedSlots.length > 0 && occupiedSlots.every((occupiedSlot) => (
                 lecturerAvailability[slots[occupiedSlot].id] !== false
             ));
             x[z][s] = eligibleRoomIndexes.length > 0 && lecturerAvailable
@@ -235,6 +233,9 @@ export async function buildAndSolve(input) {
         const roomVars = roomAssignments[z].filter(Boolean);
         model.addExactlyOne([...startVars, unscheduledVariables[z]]);
         model.addExactlyOne([...roomVars, unscheduledVariables[z]]);
+        if (Array.isArray(occurrencePairs)) {
+            model.addEquality(unscheduledVariables[z], 0);
+        }
     }
 
     const solutionHintByLessonId = new Map(
@@ -482,9 +483,6 @@ export async function buildAndSolve(input) {
             addNoOverlapForOccurrences(lessonIds, buildLessonInterval);
         }
 
-        const adjacencyPairKeys = new Set((adjacencyPairs || []).map((pair) => (
-            [pair.firstId, pair.secondId].sort().join('|')
-        )));
         for (const pair of minimumBreakPairs) {
             const firstIndex = zajeciaIdx.get(pair.firstId);
             const secondIndex = zajeciaIdx.get(pair.secondId);
@@ -506,9 +504,6 @@ export async function buildAndSolve(input) {
                     ? secondStart - firstEnd
                     : secondEnd <= firstStart ? firstStart - secondEnd : -1;
                     if (gap >= minimumBreakMinutes) continue;
-                    const isPreferredAdjacentPair = gap === 0
-                    && adjacencyPairKeys.has([pair.firstId, pair.secondId].sort().join('|'));
-                    if (isPreferredAdjacentPair) continue;
                     const variables = [x[firstIndex][firstSlot], x[secondIndex][secondSlot]].filter(Boolean);
                     if (variables.length > 1) model.addAtMostOne(variables);
                 }

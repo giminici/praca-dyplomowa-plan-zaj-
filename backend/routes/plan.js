@@ -29,6 +29,11 @@ const {
 const { getCurrentGeneratedPlanLecturerEntries } = require('../common/generated-plan-schedule');
 const { getGenerationProgress, updateGenerationProgress } = require('../common/generation-progress');
 const {
+  getAvailabilityScopeValidationError,
+  normalizeAvailabilitySpecialization,
+} = require('../common/api-contracts');
+const { buildPlanIcs } = require('../common/plan-ics');
+const {
   getOpenSlotSuggestions,
   hasDeclaredAvailability,
   inspectMoveResolution,
@@ -4463,10 +4468,11 @@ router.put('/wykladowca/:id/availability', async (req, res) => {
     if (isNaN(idNum)) {
         return res.status(400).json({ error: 'Nieprawidłowy ID wykładowcy' });
     }
-    if (!rok_akademicki || !semestr_numer || !tryb_studiow) {
-        return res.status(400).json({ error: 'Pola "rok_akademicki", "semestr_numer" i "tryb_studiow" są wymagane.' });
+    const scopeError = getAvailabilityScopeValidationError({ rok_akademicki, semestr_numer, tryb_studiow });
+    if (scopeError) {
+        return res.status(400).json({ error: scopeError });
     }
-    const spec = String(specjalnosc || '').trim();
+    const spec = normalizeAvailabilitySpecialization(specjalnosc);
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -4503,10 +4509,11 @@ router.post('/wykladowca/:id/propose-availability', async (req, res) => {
     if (isNaN(idNum)) {
         return res.status(400).json({ error: 'Nieprawidłowy ID wykładowcy' });
     }
-    if (!rok_akademicki || !semestr_numer || !tryb_studiow) {
-        return res.status(400).json({ error: 'Pola "rok_akademicki", "semestr_numer" i "tryb_studiow" są wymagane.' });
+    const scopeError = getAvailabilityScopeValidationError({ rok_akademicki, semestr_numer, tryb_studiow });
+    if (scopeError) {
+        return res.status(400).json({ error: scopeError });
     }
-    const spec = String(specjalnosc || '').trim();
+    const spec = normalizeAvailabilitySpecialization(specjalnosc);
 
     try {
         await pool.query(
@@ -4521,6 +4528,57 @@ router.post('/wykladowca/:id/propose-availability', async (req, res) => {
         console.error('Błąd zapisu propozycji dostępności wykładowcy:', err);
         res.status(500).json({ error: 'Błąd serwera' });
     }
+});
+
+router.get('/:id/export.ics', async (req, res) => {
+  const planId = parseInt(req.params.id, 10);
+  if (isNaN(planId)) {
+    return res.status(400).json({ error: 'Nieprawidłowy ID planu' });
+  }
+  const requestedPlanKey = typeof req.query.planKey === 'string' && req.query.planKey.trim()
+    ? req.query.planKey.trim()
+    : null;
+  if (requestedPlanKey && requestedPlanKey.length > 200) {
+    return res.status(400).json({ error: 'Nieprawidłowy klucz wariantu planu' });
+  }
+
+  try {
+    const result = await pool.query(
+      'SELECT zawartosc FROM raport WHERE plan_id_fk = $1 LIMIT 1',
+      [planId]
+    );
+    if (result.rows.length === 0 || !result.rows[0].zawartosc) {
+      return res.status(404).json({ error: 'Plan o podanym ID nie istnieje.' });
+    }
+    const report = parseReportContent(result.rows[0].zawartosc);
+    if (!report || !report.results) {
+      return res.status(404).json({ error: 'Plan nie zawiera zapisanych wariantów.' });
+    }
+    if (requestedPlanKey && !Object.prototype.hasOwnProperty.call(report.results, requestedPlanKey)) {
+      return res.status(404).json({ error: 'Nie znaleziono wybranego wariantu planu.' });
+    }
+
+    const variantKeys = requestedPlanKey ? [requestedPlanKey] : Object.keys(report.results);
+    const entries = variantKeys.flatMap((planKey) => {
+      const variant = report.results[planKey];
+      const planEntries = Array.isArray(variant) ? variant : (Array.isArray(variant?.plan) ? variant.plan : []);
+      return planEntries;
+    });
+
+    const ics = buildPlanIcs(entries, {
+      calendarName: requestedPlanKey ? `Plan zajęć — ${requestedPlanKey}` : `Plan zajęć #${planId}`,
+    });
+    if (!ics) {
+      return res.status(404).json({ error: 'Brak zajęć do wyeksportowania w formacie ICS.' });
+    }
+
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=plan_${planId}.ics`);
+    res.send(ics);
+  } catch (err) {
+    console.error('Błąd eksportu do ICS:', err);
+    res.status(500).json({ error: 'Błąd eksportu do ICS' });
+  }
 });
 
 router.get('/export/:id', async (req, res) => {

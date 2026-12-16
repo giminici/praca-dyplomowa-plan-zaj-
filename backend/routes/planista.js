@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../db');
 const scheduler = require('../common/scheduler');
 const { getGenerationProgress, updateGenerationProgress } = require('../common/generation-progress');
+const { isValidDateOnly } = require('../common/api-contracts');
 
 const formatSessionDate = (value) => {
   if (!(value instanceof Date)) return String(value).slice(0, 10);
@@ -31,11 +32,7 @@ router.get('/planista/zjazdy', async (req, res) => {
 
 router.post('/planista/zjazdy', async (req, res) => {
   const { startDate, endDate } = req.body || {};
-  const isValidDate = (date) => typeof date === 'string'
-    && /^\d{4}-\d{2}-\d{2}$/.test(date)
-    && !Number.isNaN(Date.parse(`${date}T00:00:00Z`))
-    && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
-  if (!isValidDate(startDate) || !isValidDate(endDate)) {
+  if (!isValidDateOnly(startDate) || !isValidDateOnly(endDate)) {
     return res.status(400).json({ error: 'Podaj prawidłowy początek i koniec zjazdu' });
   }
   if (endDate < startDate) {

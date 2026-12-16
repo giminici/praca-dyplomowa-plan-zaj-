@@ -23,15 +23,15 @@ function ViewGroups({ user }) {
 
   useEffect(() => {
     if (activeView !== 'plan') return;
-    if (!user?.id) {
-        setLoading(false);
-        setError('Brak ID użytkownika.');
-        return;
-    }
 
     const loadData = async () => {
         setLoading(true);
         setError('');
+        if (!user?.id) {
+            setLoading(false);
+            setError('Brak ID użytkownika.');
+            return;
+        }
         try {
             let data = await apiFetch(`/plan/student/${user.id}`);
             
@@ -74,7 +74,7 @@ function ViewGroups({ user }) {
                                 return;
                             }
                         }
-                    } catch (err) {
+                    } catch {
                         // ignoruj i kontynuuj - zostaw plansData jako puste
                     }
                 }
@@ -92,7 +92,7 @@ function ViewGroups({ user }) {
         }
     }
     loadData();
-  }, [user?.id, studentYear, activeView]);
+  }, [user?.id, user?.rok_semestr, studentYear, activeView]);
 
   useEffect(() => {
     if (activeView !== 'list' || !user?.id) return;

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-export const availabilityDays = [
+const availabilityDays = [
   { key: 'Poniedzialek', label: 'Poniedziałek' },
   { key: 'Wtorek', label: 'Wtorek' },
   { key: 'Sroda', label: 'Środa' },
@@ -10,7 +10,7 @@ export const availabilityDays = [
   { key: 'Niedziela', label: 'Niedziela' },
 ]
 
-export const makeDefaultSegment = () => ({ start: '08:00', end: '16:00' })
+const makeDefaultSegment = () => ({ start: '08:00', end: '16:00' })
 
 const cloneSegments = (segments) => (Array.isArray(segments) ? segments.map((s) => ({ ...s })) : [])
 

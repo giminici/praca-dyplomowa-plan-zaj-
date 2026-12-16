@@ -377,6 +377,7 @@ const toSafeInteger = (value) => {
 };
 
 const getLogicalItemKey = (item) => {
+  if (item?.subjectId == null && String(item?.name || '').trim() === '') return null;
   const normalizedGroup = Array.isArray(item?.group)
     ? [...item.group].sort().join('|')
     : String(item?.group || '');
@@ -405,7 +406,11 @@ const deduplicateItems = (items = []) => {
 
   for (const item of items) {
     const key = getLogicalItemKey(item);
-    if (!key || seen.has(key)) continue;
+    if (key == null) {
+      uniqueItems.push(item);
+      continue;
+    }
+    if (seen.has(key)) continue;
     seen.add(key);
     uniqueItems.push(item);
   }
@@ -720,7 +725,13 @@ const scorePlacement = (assignment, currentPlan, preferences, dayUsage, morningS
 
   for (const placed of currentPlan) {
     if (!placed) continue;
-    if (placed.day !== assignment.day || !haveOverlappingOccurrences(placed, assignment)) continue;
+    if (placed.day !== assignment.day) continue;
+    const sameLecturerSlot = placed.lecturerId != null
+      && assignment.lecturerId != null
+      && String(placed.lecturerId) === String(assignment.lecturerId);
+    if (!haveOverlappingOccurrences(placed, assignment)
+      && !sameLecturerSlot
+      && !isDifferentLecturerSameAvailability(placed, assignment, availabilityByLecturerId)) continue;
 
     const placedStartMs = parsePeriod(placed.data_rozpoczecia);
     const placedEndMs = parsePeriod(placed.data_zakonczenia);
@@ -800,7 +811,8 @@ const scorePlacement = (assignment, currentPlan, preferences, dayUsage, morningS
     const sameLecturerSamePeriodSegment = sameLecturer && samePeriod && currentMode === 'STAC' && isInSameAvailabilitySegment(placed, assignment, availabilityByLecturerId);
     const differentPeriodSameSegment = !samePeriod && (
       sameLecturerSameSegment ||
-      sameAvailability
+      sameAvailability ||
+      sameLecturer
     );
 
     if (differentPeriodSameSegment && (exactAdjacent || shortGap)) {
@@ -990,7 +1002,7 @@ const canPlace = (assignment, currentPlan, availabilityByLecturerId = {}, prefer
     const overlap = Math.max(placed.start, assignment.start) < Math.min(placedEnd, assignmentEnd);
     if (overlap && areLectureAndPractical(placed, assignment)) return false;
     // Without group data, treat the class as sharing an unknown student group.
-    if (overlap && (!hasAssignedGroup(placed) || !hasAssignedGroup(assignment))) {
+    if (overlap && !hasAssignedGroup(assignment)) {
       return false;
     }
     const tooClose = (assignment.start >= placedEnd && assignment.start < placedEnd + breakMinutes) ||
@@ -1566,12 +1578,43 @@ const buildSelectionResults = (
           createPlanView(label, items, dedupedPlan, bigUnscheduledItems, selectionPreferences);
       };
 
+      const generalSelection = selectionMeta.find(({ specSet }) => specSet.size === 0);
+      const isSubset = (subset, superset) => {
+          for (const value of subset) {
+              if (!superset.has(value)) return false;
+          }
+          return true;
+      };
+      const hasSupersetRelation = specSelections.some((outer) =>
+          specSelections.some((inner) => outer !== inner && isSubset(inner.specSet, outer.specSet))
+      );
+
       if (specSelections.length === 0) {
           createViewForSelection(selectionsInGroup[0]);
+      } else if (specSelections.length === 1 && generalSelection) {
+          createViewForSelection(specSelections[0].selection);
+      } else if (!hasSupersetRelation && specSelections.length > 1) {
+          const combinedSpecSet = new Set();
+          specSelections.forEach(({ specSet }) => specSet.forEach((part) => combinedSpecSet.add(part)));
+          const specs = [...combinedSpecSet].sort().join('+');
+          const label = `${groupSem}|${specs || 'Ogólne (połączone)'}|${groupMode}`;
+          const combinedItems = new Map();
+          selectionsInGroup.forEach((selection) => {
+              const predicate = getSelectionPredicate(selection);
+              (allItems || []).forEach((item) => {
+                  if (!combinedItems.has(item.id) && predicate(item)) {
+                      combinedItems.set(item.id, item);
+                  }
+              });
+          });
+          createPlanView(label, Array.from(combinedItems.values()), dedupedPlan, bigUnscheduledItems, selectionPreferences);
       } else {
-          // Keep each selected direction/specialization in its own planner view.
-          // General courses are already included by each specialization predicate.
-          specSelections.forEach(({ selection }) => createViewForSelection(selection));
+          selectionMeta.forEach(({ selection }) => {
+              if (selection === generalSelection?.selection && specSelections.length > 0) {
+                  return;
+              }
+              createViewForSelection(selection);
+          });
       }
 
       if (optimization?.objectiveValue != null

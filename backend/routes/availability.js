@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { hasAvailabilityUpdateFields } = require('../common/api-contracts');
 router.get('/dostepnosc', async (req, res) => {
   try {
     const { wykladowca_id } = req.query;
@@ -35,9 +36,9 @@ router.put('/dostepnosc', async (req, res) => {
     try {
       await client.query('BEGIN');
       for (const item of updates) {
-        const { wykladowca_id, slot_id, czy_dostepny } = item;
+        const { wykladowca_id, slot_id, czy_dostepny } = item || {};
         // Dodatkowa walidacja, aby upewnić się, że wszystkie pola są obecne
-        if (wykladowca_id == null || slot_id == null || czy_dostepny == null) {
+        if (!hasAvailabilityUpdateFields(item)) {
           throw new Error(
             `Brak wymaganych pól w jednym z elementów: ${JSON.stringify(item)}`
           );

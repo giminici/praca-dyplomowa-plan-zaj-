@@ -20,6 +20,12 @@ const {
 const { getSessionToken } = require('../common/session-token');
 const { parsePlanKey } = require('../common/current-plan-selections');
 const { normalizePlanSpecialization } = require('../common/manual-plan-specialization');
+const { isValidDateOnly } = require('../common/api-contracts');
+const {
+  comparePlanEntries,
+  getVariantEntries,
+  getVariantKeys,
+} = require('../common/plan-version-diff');
 
 const router = express.Router();
 const reportSelectSql = `SELECT p.id_plan, r.id_raport, r.zawartosc
@@ -133,11 +139,6 @@ const restoreWithSafetyBackup = async (req, res, directory, restore) => {
     return res.status(500).json({ error: 'Nie udało się wykonać przywracania. Bieżące dane pozostały bez zmian.' });
   }
 };
-const isValidDateOnly = (value) => {
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-};
-
 const getPublicationScopeKey = (selection) => [
   String(selection?.semester || ''),
   String(selection?.studyMode || '').toUpperCase(),
@@ -267,6 +268,35 @@ const requirePermission = (permission) => async (req, res, next) => {
       return res.status(403).json({ error: 'Nie masz uprawnienia do tej sekcji.' });
     }
     req.adminUserId = Number(account.user_id);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+const requireAuthenticatedSession = async (req, res, next) => {
+  const sessionToken = getSessionToken(req);
+  if (!sessionToken) {
+    return res.status(401).json({ error: 'Wymagane jest zalogowanie.' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT u.id AS user_id, u.rola
+       FROM planner_sessions ps
+       JOIN uzytkownicy u ON u.id = ps.user_id
+       WHERE ps.session_token = $1
+         AND ps.last_seen_at >= NOW() - (
+           COALESCE((SELECT session_timeout_minutes FROM system_settings WHERE id = 1), 60)
+           * INTERVAL '1 minute'
+         )`,
+      [sessionToken]
+    );
+    const account = result.rows[0];
+    if (!account) {
+      return res.status(401).json({ error: 'Sesja wygasła. Zaloguj się ponownie.' });
+    }
+    req.sessionUserId = Number(account.user_id);
+    req.sessionRole = String(account.rola || '').trim().toLowerCase();
     next();
   } catch (error) {
     next(error);
@@ -1011,6 +1041,274 @@ router.post('/plan-reviews', requirePlanReviewAccess([
       [planId, planKey, status, comment, req.reviewUserId]
     );
     res.json(result.rows[0]);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/plan-reviews/history', requirePlanReviewAccess([
+  'admin',
+  'administrator',
+  'dyrektor',
+  'planista',
+]), async (req, res, next) => {
+  const rawPlanId = req.query?.planId;
+  let planId = null;
+  if (rawPlanId !== undefined && rawPlanId !== '') {
+    planId = Number(rawPlanId);
+    if (!Number.isSafeInteger(planId) || planId < 1) {
+      return res.status(400).json({ error: 'Nieprawidłowy ID planu.' });
+    }
+  }
+  const planKey = typeof req.query?.planKey === 'string' && req.query.planKey.trim()
+    ? req.query.planKey.trim()
+    : null;
+  if (planKey && planKey.length > 200) {
+    return res.status(400).json({ error: 'Nieprawidłowy klucz wariantu planu.' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT h.id_plan_review_history AS id,
+              h.plan_id AS "planId",
+              h.plan_key AS "planKey",
+              h.status,
+              h.comment,
+              h.reviewed_at AS "reviewedAt",
+              u.login AS "reviewedBy"
+       FROM plan_review_history h
+       LEFT JOIN uzytkownicy u ON u.id = h.reviewed_by
+       WHERE ($1::int IS NULL OR h.plan_id = $1)
+         AND ($2::text IS NULL OR h.plan_key = $2)
+       ORDER BY h.reviewed_at DESC, h.id_plan_review_history DESC
+       LIMIT 100`,
+      [planId, planKey]
+    );
+    res.json(result.rows.map((row) => ({
+      id: row.id,
+      planId: row.planId,
+      planKey: row.planKey,
+      status: row.status,
+      comment: row.comment,
+      reviewedAt: row.reviewedAt,
+      reviewedBy: row.reviewedBy || null,
+    })));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/plan-versions', requirePlanReviewAccess([
+  'admin',
+  'administrator',
+  'dyrektor',
+  'planista',
+]), async (req, res, next) => {
+  const planId = Number(req.query?.planId);
+  if (!Number.isSafeInteger(planId) || planId < 1) {
+    return res.status(400).json({ error: 'Wskaż prawidłowy plan.' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT pv.id_plan_version AS id,
+              pv.plan_id AS "planId",
+              pv.version_number AS "versionNumber",
+              pv.reason,
+              pv.created_at AS "createdAt",
+              u.login AS "createdBy",
+              pv.snapshot
+       FROM plan_versions pv
+       LEFT JOIN uzytkownicy u ON u.id = pv.created_by
+       WHERE pv.plan_id = $1
+       ORDER BY pv.version_number DESC
+       LIMIT 100`,
+      [planId]
+    );
+    res.json(result.rows.map((row) => {
+      const report = parseReport(row.snapshot);
+      const variants = report?.results && typeof report.results === 'object'
+        ? Object.keys(report.results)
+        : [];
+      const entryCount = variants.reduce((total, key) => {
+        const variant = report.results[key];
+        const entries = Array.isArray(variant) ? variant : (Array.isArray(variant?.plan) ? variant.plan : []);
+        return total + entries.length;
+      }, 0);
+      return {
+        id: row.id,
+        planId: row.planId,
+        versionNumber: row.versionNumber,
+        reason: row.reason,
+        createdAt: row.createdAt,
+        createdBy: row.createdBy || null,
+        variants,
+        entryCount,
+        manual: report?.metadata?.manual === true || report?.metadata?.manual === 'true',
+      };
+    }));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/plan-versions/compare', requirePlanReviewAccess([
+  'admin',
+  'administrator',
+  'dyrektor',
+  'planista',
+]), async (req, res, next) => {
+  const leftVersionId = Number(req.query?.leftVersionId);
+  const rightVersionId = Number(req.query?.rightVersionId);
+  if (!Number.isSafeInteger(leftVersionId) || leftVersionId < 1
+    || !Number.isSafeInteger(rightVersionId) || rightVersionId < 1) {
+    return res.status(400).json({ error: 'Wskaż dwie prawidłowe wersje planu.' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT pv.id_plan_version AS id,
+              pv.plan_id AS "planId",
+              pv.version_number AS "versionNumber",
+              pv.reason,
+              pv.created_at AS "createdAt",
+              u.login AS "createdBy",
+              pv.snapshot
+       FROM plan_versions pv
+       LEFT JOIN uzytkownicy u ON u.id = pv.created_by
+       WHERE pv.id_plan_version = ANY($1::int[])`,
+      [[leftVersionId, rightVersionId]]
+    );
+    const leftRow = result.rows.find((row) => Number(row.id) === leftVersionId);
+    const rightRow = result.rows.find((row) => Number(row.id) === rightVersionId);
+    if (!leftRow || !rightRow) {
+      return res.status(404).json({ error: 'Nie znaleziono wybranej wersji planu.' });
+    }
+
+    const leftSnapshot = parseReport(leftRow.snapshot);
+    const rightSnapshot = parseReport(rightRow.snapshot);
+    let planKey = typeof req.query?.planKey === 'string' ? req.query.planKey.trim() : '';
+    if (!planKey) {
+      const leftKeys = new Set(getVariantKeys(leftSnapshot));
+      const commonKeys = getVariantKeys(rightSnapshot).filter((key) => leftKeys.has(key));
+      if (commonKeys.length !== 1) {
+        return res.status(400).json({ error: 'Wskaż wariant planu do porównania.' });
+      }
+      [planKey] = commonKeys;
+    }
+    if (planKey.length > 200) {
+      return res.status(400).json({ error: 'Nieprawidłowy klucz wariantu planu.' });
+    }
+
+    const leftEntries = getVariantEntries(leftSnapshot, planKey);
+    const rightEntries = getVariantEntries(rightSnapshot, planKey);
+    if (!leftEntries || !rightEntries) {
+      return res.status(404).json({ error: 'Nie znaleziono wybranego wariantu w porównywanych wersjach.' });
+    }
+    const diff = comparePlanEntries(leftEntries, rightEntries);
+    res.json({
+      planKey,
+      left: {
+        id: leftRow.id,
+        planId: leftRow.planId,
+        versionNumber: leftRow.versionNumber,
+        reason: leftRow.reason,
+        createdAt: leftRow.createdAt,
+        createdBy: leftRow.createdBy || null,
+      },
+      right: {
+        id: rightRow.id,
+        planId: rightRow.planId,
+        versionNumber: rightRow.versionNumber,
+        reason: rightRow.reason,
+        createdAt: rightRow.createdAt,
+        createdBy: rightRow.createdBy || null,
+      },
+      ...diff,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/notifications', requireAuthenticatedSession, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id_notification AS id,
+              type,
+              title,
+              message,
+              plan_id AS "planId",
+              plan_key AS "planKey",
+              metadata,
+              is_read AS "isRead",
+              created_at AS "createdAt"
+       FROM notifications
+       WHERE user_id = $1
+       ORDER BY created_at DESC, id_notification DESC
+       LIMIT 50`,
+      [req.sessionUserId]
+    );
+    const unreadResult = await pool.query(
+      `SELECT COUNT(*)::int AS count
+       FROM notifications
+       WHERE user_id = $1 AND is_read = FALSE`,
+      [req.sessionUserId]
+    );
+    res.json({
+      notifications: result.rows.map((row) => ({
+        ...row,
+        metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : {},
+        isRead: Boolean(row.isRead),
+      })),
+      unreadCount: Number(unreadResult.rows[0]?.count) || 0,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/notifications/read-all', requireAuthenticatedSession, async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      `UPDATE notifications
+       SET is_read = TRUE
+       WHERE user_id = $1 AND is_read = FALSE`,
+      [req.sessionUserId]
+    );
+    res.json({ updated: Number(result.rowCount) || 0 });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/notifications/:id/read', requireAuthenticatedSession, async (req, res, next) => {
+  const notificationId = Number(req.params.id);
+  if (!Number.isSafeInteger(notificationId) || notificationId < 1) {
+    return res.status(400).json({ error: 'Nieprawidłowy identyfikator powiadomienia.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE notifications
+       SET is_read = TRUE
+       WHERE id_notification = $1 AND user_id = $2
+       RETURNING id_notification AS id,
+                 type,
+                 title,
+                 message,
+                 plan_id AS "planId",
+                 plan_key AS "planKey",
+                 metadata,
+                 is_read AS "isRead",
+                 created_at AS "createdAt"`,
+      [notificationId, req.sessionUserId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Nie znaleziono powiadomienia.' });
+    }
+    const row = result.rows[0];
+    res.json({
+      ...row,
+      metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : {},
+      isRead: Boolean(row.isRead),
+    });
   } catch (error) {
     next(error);
   }
