@@ -1,11 +1,61 @@
-function ViewPersonalData({ user, onBack }) {
+import { useEffect, useState } from 'react'
+import { apiFetch } from '../api'
+
+function ViewPersonalData({ user }) {
+  const [indexNumber, setIndexNumber] = useState(
+    user?.indexNumber || user?.nr_albumu || user?.nrAlbum || user?.nr || user?.index || ''
+  )
+  const [studyYear, setStudyYear] = useState(user?.rok_semestr || user?.year || '')
+  const [studyMode, setStudyMode] = useState(user?.tryb || '');
+  const [specialization, setSpecialization] = useState(user?.specjalnosc || '');
+
+  useEffect(() => {
+    if ((indexNumber && studyYear && studyMode && specialization) || !user?.idstudent) return
+
+    const controller = new AbortController()
+
+    const fetchStudent = async () => {
+      try {
+        const data = await apiFetch(`/student/${user.idstudent}`, {
+          method: 'GET',
+          signal: controller.signal,
+        })
+        const fetchedIndex = data?.nr_albumu ?? data?.indexNumber ?? data?.nrAlbum ?? data?.nr ?? data?.index
+        if (fetchedIndex != null && fetchedIndex !== '') {
+          setIndexNumber(String(fetchedIndex))
+        }
+        const fetchedYear = data?.rok_semestr ?? data?.rokSemestr ?? data?.year
+        if (fetchedYear != null && fetchedYear !== '') {
+          setStudyYear(String(fetchedYear))
+        }
+        const fetchedMode = data?.tryb ?? data?.studyMode
+        if (fetchedMode != null && fetchedMode !== '') {
+          setStudyMode(String(fetchedMode))
+        }
+        const fetchedSpec = data?.specjalnosc ?? data?.specialization
+        if (fetchedSpec != null && fetchedSpec !== '') {
+          setSpecialization(String(fetchedSpec))
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          console.error('Failed to fetch student details:', err)
+        }
+      }
+    }
+
+    fetchStudent()
+    return () => controller.abort()
+  }, [indexNumber, studyYear, studyMode, specialization, user?.idstudent])
+
   const studentDetails = {
     fullName: `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || 'Jan Kowalski',
-    indexNumber: user?.indexNumber || '123456',
-    email: user?.email || `${user?.login || 'student'}@uczelnia.edu.pl`,
+    indexNumber: indexNumber || '-',
+    email: user?.email || `${user?.login || 'student'}@student.ans-elblag.pl`,
     faculty: user?.faculty || 'Informatyka',
-    program: user?.program || 'Informatyka Stosowana',
-    year: user?.year || '2',
+    //program: user?.program || 'Informatyka Stosowana',
+    year: studyYear || '-',
+    mode: studyMode || '-',
+    specialization: specialization || '-',
     login: user?.login || 'student',
     role: user?.rola || 'student',
   }
@@ -14,10 +64,10 @@ function ViewPersonalData({ user, onBack }) {
     <div className="student-personal-page">
       <div className="student-personal-card">
         <h1>Dane osobowe studenta</h1>
-        <div className="personal-field">
+        {/*<div className="personal-field">
           <span>Imię i nazwisko</span>
           <strong>{studentDetails.fullName}</strong>
-        </div>
+        </div>*/}
         <div className="personal-field">
           <span>Numer indeksu</span>
           <strong>{studentDetails.indexNumber}</strong>
@@ -31,12 +81,16 @@ function ViewPersonalData({ user, onBack }) {
           <strong>{studentDetails.faculty}</strong>
         </div>
         <div className="personal-field">
-          <span>Program</span>
-          <strong>{studentDetails.program}</strong>
+          <span>Rok / semestr</span>
+          <strong>{studentDetails.year}</strong>
         </div>
         <div className="personal-field">
-          <span>Rok studiów</span>
-          <strong>{studentDetails.year}</strong>
+          <span>Tryb studiów</span>
+          <strong>{studentDetails.mode}</strong>
+        </div>
+        <div className="personal-field">
+          <span>Specjalność</span>
+          <strong>{studentDetails.specialization}</strong>
         </div>
         <div className="personal-field">
           <span>Login systemowy</span>
@@ -46,9 +100,6 @@ function ViewPersonalData({ user, onBack }) {
           <span>Rola</span>
           <strong>{studentDetails.role}</strong>
         </div>
-        <button type="button" className="card-back-button" onClick={onBack}>
-          Powrót do menu
-        </button>
       </div>
     </div>
   )

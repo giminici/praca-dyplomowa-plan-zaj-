@@ -1,6 +1,4 @@
-import React from 'react'
-
-export default function EditRoom({ style, title = 'Edytuj salę', room, formData = {}, onChange, onCancel, onSave, status }) {
+export default function EditRoom({ style, title = 'Edytuj salę', formData = {}, onChange, onCancel, onSave, status }) {
   const handleChange = (e) => {
     const { name, value } = e.target
     onChange({ ...formData, [name]: value })

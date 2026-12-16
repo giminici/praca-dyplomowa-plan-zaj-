@@ -4,13 +4,13 @@ import ViewPlan from './view_plan.jsx'
 import ViewGroups from './view_groups.jsx'
 import ViewPersonalData from './view_personal_data.jsx'
 import ViewSettings from './view_settings.jsx'
+import { useBrowserHistoryView } from '../browserNavigation.js'
 
 function Menu({ user, onLogout }) {
-  const [activeView, setActiveView] = useState(null)
+  const [activeView, setActiveView] = useBrowserHistoryView('student')
   const [fontScale, setFontScale] = useState(100)
   const [contrast, setContrast] = useState(100)
 
-  const handleBack = () => setActiveView(null)
   const handleLogout = () => {
     if (typeof onLogout === 'function') {
       onLogout()
@@ -25,15 +25,15 @@ function Menu({ user, onLogout }) {
   }
 
   if (activeView === 'plan') {
-    return <ViewPlan user={user} onBack={handleBack} />
+    return <ViewPlan user={user} />
   }
 
   if (activeView === 'groups') {
-    return <ViewGroups user={user} onBack={handleBack} />
+    return <ViewGroups user={user} />
   }
 
   if (activeView === 'personal') {
-    return <ViewPersonalData user={user} onBack={handleBack} />
+    return <ViewPersonalData user={user} />
   }
 
   if (activeView === 'settings') {
@@ -43,7 +43,6 @@ function Menu({ user, onLogout }) {
         contrast={contrast}
         onFontScaleChange={setFontScale}
         onContrastChange={setContrast}
-        onBack={handleBack}
       />
     )
   }
@@ -76,11 +75,9 @@ function Menu({ user, onLogout }) {
       </div>
 
       <div className="student-menu-panel">
-        <button type="button" onClick={() => setActiveView('plan')}>
-          Wyświetl plan zajęć
-        </button>
+        
         <button type="button" onClick={() => setActiveView('groups')}>
-          Wyświetl podział na grupy
+          Wyświetl plan zajęć
         </button>
         <button type="button" onClick={() => setActiveView('personal')}>
           Wyświetl dane o sobie

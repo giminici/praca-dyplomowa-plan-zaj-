@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_DATABASE: project
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: project
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d project"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguracja Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalacja zależności frontendu
+        run: npm ci
+
+      - name: Instalacja zależności backendu
+        working-directory: backend
+        run: npm ci
+
+      - name: Lint frontendu i testów
+        run: npm run lint
+
+      - name: Lint backendu
+        run: npm run lint:backend
+
+      - name: Testy frontendu
+        run: npm run test:frontend
+
+      - name: Testy backendu (jednostkowe i integracyjne)
+        run: npm run test:backend
+
+      - name: Build aplikacji
+        run: npm run build

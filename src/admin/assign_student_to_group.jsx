@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 export default function AssignStudentToGroup({
   style,
@@ -44,9 +44,8 @@ export default function AssignStudentToGroup({
     }
 
     onSave({
-      student_ids: studentIds.map(id => Number(id)),
-      zajecia_id: Number(zajeciaId),
-      ilosc: studentIds.length, // automatycznie obliczona liczba wybranych studentów
+      studentIds: studentIds.map(id => Number(id)),
+      zajeciaId: Number(zajeciaId),
     })
   }
 

@@ -1,23 +1,11 @@
-import React from 'react'
-
-export default function EditLecturer({ style, title = 'Edytuj wykładowcę', lecturer, formData = {}, status = {}, onChange, onCancel, onSave }) {
+export default function EditLecturer({ style, title = 'Edytuj wykładowcę', formData = {}, status = {}, onChange, onCancel, onSave }) {
   const handleChange = (e) => {
     onChange(e)
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onSave({
-      uzytkownicy_id: formData.userId ? Number(formData.userId) : null,
-      imie: formData.firstName || null,
-      nazwisko: formData.lastName || null,
-      tytul_naukowy: formData.title || null,
-
-      // dane do konta (jeśli frontend wysyła)
-      login: formData.login || null,
-      haslo: formData.password || null,
-      rola: 'wykladowca',
-    })
+    onSave(formData)
   }
 
   return (

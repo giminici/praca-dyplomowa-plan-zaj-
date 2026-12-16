@@ -1,11 +1,20 @@
 import { useState } from 'react'
+import { apiFetch } from '../api'
 
-function LoginScreen({ onBack, onLogin }) {
+function LoginScreen({ onLogin, initialMessage = '' }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(initialMessage)
   const [loading, setLoading] = useState(false)
   const [loggedIn, setLoggedIn] = useState(false)
+
+  const normalizeRole = (roleValue) => {
+    const normalized = roleValue?.toString?.().toLowerCase?.().trim?.()
+    if (normalized === 'pracownik_dziekanatu' || normalized === 'pracownik-dziekanatu') {
+      return 'pracownik dziekanatu'
+    }
+    return normalized || ''
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -19,7 +28,7 @@ function LoginScreen({ onBack, onLogin }) {
     setLoading(true)
 
     try {
-      const response = await fetch('/api/auth/login', {
+      const data = await apiFetch('/auth/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -27,25 +36,13 @@ function LoginScreen({ onBack, onLogin }) {
         body: JSON.stringify({ username, password }),
       })
 
-      const contentType = response.headers.get('content-type') || ''
-      let data = {}
-
-      if (contentType.includes('application/json')) {
-        data = await response.json().catch(() => ({}))
-      } else {
-        const text = await response.text()
-        data = { message: text }
-      }
-
-
-      if (!response.ok) {
-        throw new Error(data?.message || 'Błąd logowania. Sprawdź dane i spróbuj ponownie.')
-      }
-
+      setMessage('')
       const user = data.user
+      const normalizedRole = normalizeRole(user?.rola ?? user?.role)
       const normalizedUser = {
         ...user,
-        rola: user?.rola?.toString?.().toLowerCase?.().trim?.(),
+        rola: normalizedRole,
+        role: normalizedRole,
         login: user?.login?.toString?.().trim?.() || username,
       }
       setLoggedIn(true)
@@ -53,9 +50,16 @@ function LoginScreen({ onBack, onLogin }) {
       if (typeof onLogin === 'function') {
         onLogin(normalizedUser)
       }
+      setTimeout(() => {
+        if (typeof onLogin === 'function') {
+          onLogin(normalizedUser)
+        }
+      }, 0)
     } catch (error) {
       setLoggedIn(false)
-      setMessage(error.message)
+      setMessage(error.status === 401
+        ? 'Nieprawidłowy login lub hasło. Sprawdź dane i spróbuj ponownie.'
+        : error.message)
     } finally {
       setLoading(false)
     }
@@ -98,11 +102,6 @@ function LoginScreen({ onBack, onLogin }) {
         </p>
       )}
 
-      <button type="button" className="login-back-button" onClick={onBack}>
-        Wróć
-      </button>
-
-     
     </div>
   )
 }

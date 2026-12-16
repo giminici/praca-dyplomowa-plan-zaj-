@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
 export default function LecturerList({
   style,
@@ -6,9 +7,9 @@ export default function LecturerList({
   onAdd,
   onEdit,
   onDelete,
+  onShowAvailability,
   onImportCsv,
   onImportExcel,
-  onBack,
   status,
 }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -95,23 +96,6 @@ export default function LecturerList({
     })
   }, [filteredLecturers, sortConfig])
 
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th
-        onClick={() => requestSort(sortKey)}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', userSelect: 'none' }}
-      >
-        {label}
-        {arrow}
-      </th>
-    )
-  }
-
   return (
     <div className="student-menu-page" style={style}>
       <div className="student-menu-header">
@@ -131,9 +115,6 @@ export default function LecturerList({
 
       <div className="student-plan-card">
         <div className="admin-form-actions" style={{ justifyContent: 'flex-start', marginBottom: '1rem' }}>
-          <button type="button" className="card-back-button" onClick={onBack}>
-            Powrót do menu
-          </button>
         </div>
 
         <div className="plan-header">
@@ -172,31 +153,34 @@ export default function LecturerList({
         </div>
 
         <div className="admin-table-wrapper">
-          <table className="schedule-table admin-table">
+          <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="ID" sortKey="id" />
+                <SortHeader label="ID" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
                 <th>L.P.</th>
-                <SortHeader label="Imię" sortKey="firstName" />
-                <SortHeader label="Nazwisko" sortKey="lastName" />
-                <SortHeader label="Login" sortKey="login" />
-                <SortHeader label="Użytkownik ID" sortKey="userId" />
-                <SortHeader label="Tytuł" sortKey="title" />
+                <SortHeader label="Imię" sortKey="firstName" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Nazwisko" sortKey="lastName" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Login" sortKey="login" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Użytkownik ID" sortKey="userId" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Tytuł" sortKey="title" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>
             <tbody>
               {sortedLecturers.map((lecturer, idx) => (
-                <tr key={lecturer.id}>
-                  <td>{lecturer.id}</td>
+                <tr key={lecturer.id ?? idx}>
+                  <td>{lecturer.id ?? '-'}</td>
                   <td>{idx + 1}</td>
-                  <td>{lecturer.firstName || '-'}</td>
-                  <td>{lecturer.lastName || '-'}</td>
+                  <td>{lecturer.firstName || (lecturer.displayName ? '' : `Wykładowca (ID: ${lecturer.id})`)}</td>
+                  <td>{lecturer.lastName || (lecturer.displayName ? '' : '-')}</td>
                   <td>{lecturer.login || '-'}</td>
-                  <td>{lecturer.userId}</td>
-                  <td>{lecturer.title}</td>
+                  <td>{lecturer.userId ?? '-'}</td>
+                  <td>{lecturer.title || '-'}</td>
                   <td className="admin-actions-cell">
                     <button type="button" onClick={() => onEdit(lecturer)}>Edytuj</button>
+                    {onShowAvailability && (
+                      <button type="button" onClick={() => onShowAvailability(lecturer.id)}>Dostępność</button>
+                    )}
                     <button type="button" className="delete-button" onClick={() => onDelete(lecturer.id)}>Usuń</button>
                   </td>
                 </tr>
@@ -214,4 +198,3 @@ export default function LecturerList({
     </div>
   )
 }
-

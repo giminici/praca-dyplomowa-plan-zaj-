@@ -1,5 +1,3 @@
-import React from 'react'
-
 export default function AddLecturer({
   style,
   title = 'Dodaj wykładowcę',
@@ -15,17 +13,7 @@ export default function AddLecturer({
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onSave({
-      uzytkownicy_id: formData.userId ? Number(formData.userId) : null,
-      imie: formData.firstName || null,
-      nazwisko: formData.lastName || null,
-      tytul_naukowy: formData.title || null,
-
-      // dane do konta (jeśli nie ma uzytkownicy_id, backend utworzy konto)
-      login: formData.login || null,
-      haslo: formData.password || null,
-      rola: 'wykladowca',
-    })
+    onSave(formData)
   }
 
   return (

@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 
-const days = [
+const availabilityDays = [
   { key: 'Poniedzialek', label: 'Poniedziałek' },
   { key: 'Wtorek', label: 'Wtorek' },
   { key: 'Sroda', label: 'Środa' },
   { key: 'Czwartek', label: 'Czwartek' },
   { key: 'Piatek', label: 'Piątek' },
+  { key: 'Sobota', label: 'Sobota' },
+  { key: 'Niedziela', label: 'Niedziela' },
 ]
 
 const makeDefaultSegment = () => ({ start: '08:00', end: '16:00' })
@@ -101,7 +103,7 @@ export default function LecturerAvailabilityForm({ availability, onChange, rooms
       </div>
 
       <div className="availability-days">
-        {days.map((d) => {
+        {availabilityDays.map((d) => {
           const day = ensureDay(d.key)
           return (
             <div key={d.key} className="availability-day">
@@ -164,4 +166,3 @@ export default function LecturerAvailabilityForm({ availability, onChange, rooms
     </div>
   )
 }
-

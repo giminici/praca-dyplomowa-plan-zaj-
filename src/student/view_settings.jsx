@@ -1,4 +1,4 @@
-function ViewSettings({ fontScale, contrast, onFontScaleChange, onContrastChange, onBack }) {
+function ViewSettings({ fontScale, contrast, onFontScaleChange, onContrastChange }) {
   return (
     <div className="student-settings-page">
       <div className="student-settings-card">
@@ -27,9 +27,6 @@ function ViewSettings({ fontScale, contrast, onFontScaleChange, onContrastChange
             <strong>{contrast}%</strong>
           </div>
         </div>
-        <button type="button" className="card-back-button" onClick={onBack}>
-          Powrót do menu
-        </button>
       </div>
     </div>
   )

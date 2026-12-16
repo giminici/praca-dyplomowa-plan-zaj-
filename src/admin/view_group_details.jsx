@@ -1,17 +1,48 @@
-import React, { useState } from 'react'
+import { useState, useMemo } from 'react'
 
-export default function ViewGroupDetails({ style, subjectName, groupNr, students = [], onDeleteFromGroup, onBulkDeleteFromGroup, onBack, status }) {
-  // Identyfikujemy studenta przez student_id (zawsze unikalne), nie przez id_grupa (może być null)
+export default function ViewGroupDetails({
+  style,
+  groupId,
+  classes,
+  students,
+  groupsData,
+  onBack,
+  onDeleteFromGroup,
+  onBulkDeleteFromGroup,
+  status,
+}) {
   const [selectedStudentIds, setSelectedStudentIds] = useState([])
 
-  const allChecked = students.length > 0 && selectedStudentIds.length === students.length
+  const { currentClass, studentsInGroup } = useMemo(() => {
+    if (!groupId) return { currentClass: null, studentsInGroup: [] }
+
+    const classInfo = classes.find((c) => c.id === groupId)
+
+    const assignments = groupsData.filter((g) => g.zajecia_id === groupId)
+
+    const studentDetails = assignments
+      .map((assignment) => {
+        const studentInfo = students.find((s) => s.id === assignment.student_id)
+        if (!studentInfo) return null
+        return {
+          ...studentInfo,
+          // Przekazujemy id_grupa, które jest kluczem głównym w tabeli 'grupa' i jest potrzebne do usunięcia wpisu.
+          id_grupa: assignment.id_grupa,
+        }
+      })
+      .filter(Boolean)
+
+    return { currentClass: classInfo, studentsInGroup: studentDetails }
+  }, [groupId, classes, students, groupsData])
+
+  const allChecked = studentsInGroup.length > 0 && selectedStudentIds.length === studentsInGroup.length
   const someChecked = selectedStudentIds.length > 0 && !allChecked
 
   const toggleAll = () => {
     if (allChecked) {
       setSelectedStudentIds([])
     } else {
-      setSelectedStudentIds(students.map(s => s.id))
+      setSelectedStudentIds(studentsInGroup.map((s) => s.id))
     }
   }
 
@@ -27,8 +58,8 @@ export default function ViewGroupDetails({ style, subjectName, groupNr, students
     try {
       // Budujemy tablicę { id_grupa, student_id } dla każdego zaznaczonego studenta
       const entries = selectedStudentIds.map(sid => {
-        const s = students.find(st => st.id === sid)
-        return { id_grupa: s?.id_grupa ?? null, student_id: sid }
+        const s = studentsInGroup.find(st => st.id === sid)
+        return { id_grupa: s?.id_grupa, student_id: sid }
       })
       await onBulkDeleteFromGroup(entries)
       setSelectedStudentIds([])
@@ -48,7 +79,7 @@ export default function ViewGroupDetails({ style, subjectName, groupNr, students
         <div className="plan-header">
           <div>
             <div className="plan-label">Szczegóły grupy</div>
-            <h1>{subjectName} {groupNr && groupNr !== '-' ? `(Gr. ${groupNr})` : ''}</h1>
+            <h1>{currentClass?.subjectNameForDisplay || 'Ładowanie...'} {currentClass?.groupId && `(Gr. ${currentClass.groupId})`}</h1>
             <p className="plan-subtitle">Lista studentów przypisanych do tej grupy (tabela <code>grupa</code>).</p>
           </div>
         </div>
@@ -101,7 +132,7 @@ export default function ViewGroupDetails({ style, subjectName, groupNr, students
               </tr>
             </thead>
             <tbody>
-              {students.map((s, idx) => {
+              {studentsInGroup.map((s, idx) => {
                 const isSelected = selectedStudentIds.includes(s.id)
                 return (
                   <tr
@@ -138,7 +169,7 @@ export default function ViewGroupDetails({ style, subjectName, groupNr, students
                   </tr>
                 )
               })}
-              {students.length === 0 && (
+              {studentsInGroup.length === 0 && (
                 <tr>
                   <td colSpan="5">Brak przypisanych studentów do tej grupy.</td>
                 </tr>

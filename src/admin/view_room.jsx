@@ -1,8 +1,22 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
-export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, onBack, status }) {
-  const getLabel = (room) => room?.nazwa || room?.name || `Sala ${room?.id_sala ?? ''}`
+const getLabel = (room) => room?.nazwa || room?.name || `Sala ${room?.id_sala ?? ''}`
 
+const getSortValue = (room, key) => {
+  switch (key) {
+    case 'name':
+      return getLabel(room)
+    case 'building':
+      return room?.budynek || null
+    case 'limit':
+      return room?.limit_studentow != null ? room.limit_studentow : null
+    default:
+      return null
+  }
+}
+
+export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, status }) {
   const [filterText, setFilterText] = useState('')
 
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -16,19 +30,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
     })
   }
 
-
-  const getSortValue = (room, key) => {
-    switch (key) {
-      case 'name':
-        return getLabel(room)
-      case 'building':
-        return room?.budynek || null
-      case 'limit':
-        return room?.limit_studentow != null ? room.limit_studentow : null
-      default:
-        return null
-    }
-  }
 
   const sortedRooms = useMemo(() => {
     const text = filterText.trim().toLowerCase()
@@ -60,7 +61,7 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
       return Number.isFinite(n) ? n : null
     }
 
-    return [...rooms].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       const va = getSortValue(a, sortConfig.key)
       const vb = getSortValue(b, sortConfig.key)
 
@@ -75,19 +76,7 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
 
       return String(va).toLowerCase().localeCompare(String(vb).toLowerCase()) * dir
     })
-  }, [rooms, sortConfig])
-
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th onClick={() => requestSort(sortKey)} role="button" tabIndex={0} style={{ cursor: 'pointer', userSelect: 'none' }}>
-        {label}
-        {arrow}
-      </th>
-    )
-  }
+  }, [rooms, filterText, sortConfig])
 
   return (
     <div className="student-menu-page" style={style}>
@@ -111,9 +100,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
 
       <div className="student-plan-card">
         <div className="admin-form-actions" style={{ justifyContent: 'flex-start', marginBottom: '1rem' }}>
-          <button type="button" className="card-back-button" onClick={onBack}>
-            Powrót do menu
-          </button>
         </div>
 
         <div className="plan-header">
@@ -141,22 +127,6 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
               />
               <button
                 type="button"
-                onClick={() => setFilterText((t) => String(t))}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(15, 41, 64, 0.18)',
-                  cursor: 'pointer',
-                  background: '#0f2940',
-                  color: '#fff',
-                  fontWeight: 700,
-                  boxShadow: '0 10px 20px rgba(15, 41, 64, 0.08)',
-                }}
-              >
-                Szukaj
-              </button>
-              <button
-                type="button"
                 onClick={() => setFilterText('')}
                 style={{
                   padding: '10px 14px',
@@ -179,9 +149,9 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
           <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="Nazwa" sortKey="name" />
-                <SortHeader label="Budynek" sortKey="building" />
-                <SortHeader label="Limit studentów" sortKey="limit" />
+                <SortHeader label="Nazwa" sortKey="name" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Budynek" sortKey="building" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Limit studentów" sortKey="limit" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>
@@ -213,4 +183,3 @@ export default function RoomList({ style, rooms = [], onAdd, onEdit, onDelete, o
     </div>
   )
 }
-

@@ -35,7 +35,6 @@ export default function ScheduleGrid({
   slotMinutes = 15,
   days = defaultDays,
   dayLabels = defaultDayLabels,
-  windowSlots = 3,
 }) {
   const slots = useMemo(() => ((endHour - startHour) * 60) / slotMinutes, [endHour, startHour, slotMinutes])
 

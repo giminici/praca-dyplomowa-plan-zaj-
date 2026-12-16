@@ -1,70 +1,18 @@
-# An Application Supporting Timetable Creation
+# React + Vite
 
-This app creates university timetables using a database
+This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
-We created this app for engineering thesis 
+Currently, two official plugins are available:
 
-Features:
-- Data can be managed from admin's panel
-- Generates timetables using data from database
-- Lecturers can submit their own preferences (avaibility hours)
-- Visitors can browse all plans
-- Planist can export plans to excel sheet
+- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
+- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
-## Technology used in this project
+## React Compiler
 
-- React.js (frontend)
-- Node.js (backend)
-- PostgreSQL (database)
-- OR-Solver CP-SAT (AI algorithm)
-- PERN (programming stack)
+The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
 
-## How to run ?
-1. Download this project
-2. Install Node.js and Vite
-3. Open this project in VSCode
-4. Open terminal and install the following dependencies:
-   - npm install exceljs
-   - npm install expressjs
-   - npm install pg
-   - npm install dotenv
-   - npm install pm2
-5. Run the backend using pm2 start backend command
-6. Run the frontend using npm run dev command
+Note: This will impact Vite dev & build performances.
 
-Note:
-You must install PostgreSQL in order to manage your database in this app
+## Expanding the ESLint configuration
 
-Enjoy !!!
-
-## Authorization
-
-For administator:
-
-- login: admin
-
-- password: admin
-
-For planist  
-
-- login: planist  
-
-- password: planist
-
-For student:
-
-- login: numer albumu
-
-- password: student
-
-For lecturer:
-
-- login: pierwsza_litera_imienia.nazwisko
-
-- password: wykladowca
-
-## Authors
-
-@karolprogamer1
-
-@giminici
+If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.

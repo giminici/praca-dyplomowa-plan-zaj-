@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 
 export default function SubjectList({
   style,
@@ -8,7 +9,6 @@ export default function SubjectList({
   onDelete,
   onImportCsv,
   onImportExcel,
-  onBack,
   status,
 }) {
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' })
@@ -33,10 +33,8 @@ export default function SubjectList({
         return subject?.semestr ?? null
       case 'tryb':
         return subject?.tryb ?? null
-      case 'type':
-        return subject?.type ?? null
-      case 'hours':
-        return subject?.hours ?? null
+      case 'specjalnosc':
+        return subject?.specjalnosc ?? null
       case 'lecturer':
         return (subject?.lecturerName || subject?.lecturerTitle || subject?.lecturerId) ?? null
       case 'lecturerId':
@@ -57,9 +55,8 @@ export default function SubjectList({
         s.name,
         s.semestr,
         s.tryb,
-        s.type,
-        s.hours,
         s.lecturerId,
+        s.specjalnosc,
       ]
         .filter((x) => x != null)
         .join(' ')
@@ -68,9 +65,14 @@ export default function SubjectList({
     })
   }, [subjects, filterText])
 
-  const sortedSubjects = useMemo(() => {
-    if (!sortConfig.key) return filteredSubjects
+  const getSemesterSortValue = (value) => {
+    if (value == null || value === '') return Number.POSITIVE_INFINITY
+    const numberValue = Number(value)
+    if (Number.isFinite(numberValue)) return numberValue
+    return String(value).toLowerCase()
+  }
 
+  const sortedSubjects = useMemo(() => {
     const dir = sortConfig.direction === 'asc' ? 1 : -1
 
     const toNumber = (v) => {
@@ -80,6 +82,20 @@ export default function SubjectList({
     }
 
     return [...filteredSubjects].sort((a, b) => {
+      const semA = getSemesterSortValue(a?.semestr)
+      const semB = getSemesterSortValue(b?.semestr)
+
+      if (semA !== semB) {
+        if (typeof semA === 'number' && typeof semB === 'number') return semA - semB
+        return String(semA).localeCompare(String(semB))
+      }
+
+      if (!sortConfig.key) {
+        const nameA = String(a?.name || '')
+        const nameB = String(b?.name || '')
+        return nameA.localeCompare(nameB)
+      }
+
       const va = getSubjectStringValue(a, sortConfig.key)
       const vb = getSubjectStringValue(b, sortConfig.key)
 
@@ -87,7 +103,6 @@ export default function SubjectList({
       const nb = toNumber(vb)
 
       if (na != null && nb != null) return (na - nb) * dir
-
       if (va == null && vb == null) return 0
       if (va == null) return 1 * dir
       if (vb == null) return -1 * dir
@@ -96,25 +111,33 @@ export default function SubjectList({
     })
   }, [filteredSubjects, sortConfig])
 
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
+  const groupedSubjects = useMemo(() => {
+    return sortedSubjects.reduce((acc, subject) => {
+      const semesterKey = String(subject?.semestr || 'Brak semestru')
+      if (!acc[semesterKey]) {
+        acc[semesterKey] = {}
+      }
+      const modeKey = String(subject?.tryb || 'Brak trybu')
+      if (!acc[semesterKey][modeKey]) {
+        acc[semesterKey][modeKey] = {}
+      }
+      const specKey = String(subject?.specjalnosc || 'Ogólne')
+      if (!acc[semesterKey][modeKey][specKey]) {
+        acc[semesterKey][modeKey][specKey] = []
+      }
+      acc[semesterKey][modeKey][specKey].push(subject)
+      return acc;
+    }, {});
+  }, [sortedSubjects]);
 
-    return (
-      <th
-        onClick={() => requestSort(sortKey)}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', userSelect: 'none' }}
-      >
-        {label}
-        {arrow}
-      </th>
-    )
-  }
+  const semesterKeys = useMemo(() => Object.keys(groupedSubjects).sort((a, b) => {
+    if (a === 'Brak semestru') return 1;
+    if (b === 'Brak semestru') return -1;
+    return String(a).localeCompare(String(b), undefined, { numeric: true });
+  }), [groupedSubjects]);
 
   return (
-    <div className="student-menu-page" style={style}>
+    <div className="student-menu-page" style={{ ...style, width: '100%', maxWidth: '100%' }}>
       <div className="student-menu-header">
         <div className="student-menu-user">
           <div>
@@ -131,9 +154,6 @@ export default function SubjectList({
 
       <div className="student-plan-card">
         <div className="admin-form-actions" style={{ justifyContent: 'flex-start', marginBottom: '1rem' }}>
-          <button type="button" className="card-back-button" onClick={onBack}>
-            Powrót do menu
-          </button>
         </div>
         <div className="plan-header">
           <div>
@@ -177,45 +197,81 @@ export default function SubjectList({
         </div>
 
         <div className="admin-table-wrapper">
-          <table className="schedule-table admin-table">
+          <table className="admin-table">
             <thead>
               <tr>
-                <SortHeader label="ID" sortKey="id" />
+                <SortHeader label="ID" sortKey="id" sortConfig={sortConfig} onSort={requestSort} />
                 <th>L.P.</th>
-                <SortHeader label="Nazwa" sortKey="name" />
-                <SortHeader label="Semestr" sortKey="semestr" />
-                <SortHeader label="Tryb" sortKey="tryb" />
-                <SortHeader label="Typ" sortKey="type" />
-                <SortHeader label="Ilość godzin" sortKey="hours" />
+                <SortHeader label="Nazwa" sortKey="name" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Semestr" sortKey="semestr" sortConfig={sortConfig} onSort={requestSort} />
+                <th>Kierunek</th>
+                <SortHeader label="Tryb" sortKey="tryb" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Specjalność" sortKey="specjalnosc" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Godziny" sortKey="hours" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Wykładowca</th>
                 <th>Akcje</th>
               </tr>
             </thead>
             <tbody>
-              {sortedSubjects.map((subject, idx) => (
-                <tr key={subject.id}>
-                  <td>{subject.id}</td>
-                  <td>{idx + 1}</td>
-                  <td>{subject.name}</td>
-                  <td>{subject.semestr || '-'}</td>
-                  <td>{subject.tryb || '-'}</td>
-                  <td>{subject.type}</td>
-                  <td>{subject.hours}</td>
-                  <td>{subject.lecturerName || subject.lecturerTitle || '-'}</td>
-                  <td className="admin-actions-cell">
-                    <button type="button" onClick={() => onEdit(subject)}>
-                      Edytuj
-                    </button>
-                    <button type="button" className="delete-button" onClick={() => onDelete(subject.id)}>
-                      Usuń
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {semesterKeys.length > 0
+                ? semesterKeys.map((semesterKey) => {
+                    const modes = groupedSubjects[semesterKey] || {}
+                    const modeKeys = Object.keys(modes).sort()
+                    return (
+                      <React.Fragment key={semesterKey}>
+                        {modeKeys.map((modeKey) => {
+                          const specializations = modes[modeKey] || {}
+                          const specializationKeys = Object.keys(specializations).sort((a, b) => {
+                            if (a === 'Ogólne') return -1
+                            if (b === 'Ogólne') return 1
+                            return a.localeCompare(b)
+                          })
 
-              {sortedSubjects.length === 0 && (
+                          return (
+                            <React.Fragment key={`${semesterKey}-${modeKey}`}>
+                              <tr className="admin-table-group-heading">
+                                <td colSpan="10">
+                                  Semestr: {semesterKey} ({modeKey === 'Brak trybu' ? 'Ogólne' : modeKey})
+                                </td>
+                              </tr>
+                              {specializationKeys.map((specKey) => {
+                                const rows = specializations[specKey] || []
+                                return (
+                                  <React.Fragment key={`${semesterKey}-${modeKey}-${specKey}`}>
+                                    <tr className="admin-table-group-subheading">
+                                      <td colSpan="10">
+                                        Specjalność: {specKey}
+                                      </td>
+                                    </tr>
+                                    {rows.map((subject, idx) => (
+                                      <tr key={subject.id}>
+                                        <td>{subject.id}</td>
+                                        <td>{idx + 1}</td>
+                                        <td>{subject.name}</td>
+                                        <td>{subject.semestr || '-'}</td>
+                                        <td>{subject.kierunek || 'INF+IDSI'}</td>
+                                        <td>{subject.tryb || '-'}</td>
+                                        <td>{subject.specjalnosc || '-'}</td>
+                                        <td>{subject.hours || '-'}</td>
+                                        <td>{subject.lecturerName || subject.lecturerTitle || '-'}</td>
+                                        <td className="admin-actions-cell">
+                                          <button type="button" onClick={() => onEdit(subject)}>Edytuj</button>
+                                          <button type="button" className="delete-button" onClick={() => onDelete(subject.id)}>Usuń</button>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </React.Fragment>
+                                )
+                              })}
+                            </React.Fragment>
+                          )
+                        })}
+                      </React.Fragment>
+                    )
+                  })
+                : (
                 <tr>
-                  <td colSpan="9">Brak dopasowanych przedmiotów.</td>
+                  <td colSpan="10">Brak dopasowanych przedmiotów.</td>
                 </tr>
               )}
             </tbody>
@@ -225,4 +281,3 @@ export default function SubjectList({
     </div>
   )
 }
-

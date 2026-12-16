@@ -1,10 +1,30 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import SortHeader from '../shared/SortHeader.jsx'
 //STAC - stud. dzienne
 //NSTAC - stud. zaoczne
-export default function StudentList({ style, user, students = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, onBack, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
-  const getAlbumNumber = (student) => student.indexNumber || student.nr_albumu || '-'
-  const getLogin = (student) => student.login || student.user_login || '-'
+const getAlbumNumber = (student) => student.indexNumber || student.nr_albumu || '-'
+const getLogin = (student) => student.login || student.user_login || '-'
 
+const getSortValue = (student, key) => {
+  switch (key) {
+    case 'album':
+      return getAlbumNumber(student)
+    case 'login':
+      return getLogin(student)
+    case 'rokSemestr':
+      return student.rok_semestr && String(student.rok_semestr).toUpperCase() !== 'NULL' ? student.rok_semestr : null
+    case 'tryb':
+      return student.tryb && String(student.tryb).toUpperCase() !== 'NULL' ? student.tryb : null
+    case 'specjalnosc':
+      return student.specjalnosc && String(student.specjalnosc).toUpperCase() !== 'NULL' ? student.specjalnosc : null
+    case 'groupLabel':
+      return student.groupLabel || null
+    default:
+      return null
+  }
+}
+
+export default function StudentList({ style, students = [], classes = [], onAdd, onEdit, onDelete, onAssign, onImportCsv, onImportExcel, status, filterRokSemestr, filterTryb, filterSpecjalnosc, onFilterChange }) {
   const [filterText, setFilterText] = useState('')
 
 
@@ -19,32 +39,12 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
     })
   }
 
-  const getSortValue = (student, key) => {
-    switch (key) {
-      case 'album':
-        return getAlbumNumber(student)
-      case 'login':
-        return getLogin(student)
-      case 'rokSemestr':
-        return student.rok_semestr && String(student.rok_semestr).toUpperCase() !== 'NULL' ? student.rok_semestr : null
-      case 'tryb':
-        return student.tryb && String(student.tryb).toUpperCase() !== 'NULL' ? student.tryb : null
-      case 'specjalnosc':
-        return student.specjalnosc && String(student.specjalnosc).toUpperCase() !== 'NULL' ? student.specjalnosc : null
-      case 'groupLabel':
-        return student.groupLabel || null
-      default:
-        return null
-    }
-  }
-
   const sortedStudents = useMemo(() => {
     const text = filterText.trim().toLowerCase()
     const filtered = !text
       ? students
       : students.filter((s) => {
           const haystack = [
-            s.id,
             s.id,
             s.login,
             s.user_login,
@@ -92,24 +92,7 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
     })
 
     return sorted
-  }, [students, sortConfig])
-
-  const SortHeader = ({ label, sortKey }) => {
-    const isActive = sortConfig.key === sortKey
-    const arrow = isActive ? (sortConfig.direction === 'asc' ? ' ↑' : ' ↓') : ''
-
-    return (
-      <th
-        onClick={() => requestSort(sortKey)}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: 'pointer', userSelect: 'none' }}
-      >
-        {label}
-        {arrow}
-      </th>
-    )
-  }
+  }, [students, filterText, sortConfig])
 
   return (
     <div className="student-menu-page" style={style}>
@@ -129,9 +112,6 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
 
       <div className="student-plan-card">
         <div className="admin-form-actions" style={{ justifyContent: 'flex-start', marginBottom: '1rem' }}>
-          <button type="button" className="card-back-button" onClick={onBack}>
-            Powrót do menu
-          </button>
         </div>
         <div className="plan-header">
           <div>
@@ -145,9 +125,11 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
           <button type="button" onClick={onAdd}>
             Dodaj studenta
           </button>
-          <button type="button" onClick={onAssign}>
-            Przydziel do grupy
-          </button>
+          {classes && classes.length > 0 && (
+            <button type="button" onClick={onAssign}>
+              Przydziel do grupy
+            </button>
+          )}
           <button type="button" onClick={onImportCsv}>
             Import CSV
           </button>
@@ -167,22 +149,6 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
                 onChange={(e) => setFilterText(e.target.value)}
                 style={{ flex: 1, padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
               />
-              <button
-                type="button"
-                onClick={() => setFilterText((t) => String(t))}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(15, 41, 64, 0.18)',
-                  cursor: 'pointer',
-                  background: '#0f2940',
-                  color: '#fff',
-                  fontWeight: 700,
-                  boxShadow: '0 10px 20px rgba(15, 41, 64, 0.08)',
-                }}
-              >
-                Szukaj
-              </button>
               <button
                 type="button"
                 onClick={() => setFilterText('')}
@@ -247,9 +213,9 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
               style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}
             >
               <option value="">Wszystkie</option>
-              <option value="M3D">M3D</option>
-              <option value="ASiSK">ASiSK</option>
-              <option value="PBDiOU">PBDiOU</option>
+              <option value="ISP">ISP</option>
+              <option value="CTS">CTS</option>
+              <option value="IOSI">IOSI</option>
             </select>
           </label>
 
@@ -273,12 +239,12 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
             <thead>
               <tr>
                 <th>L.P.</th>
-                <SortHeader label="Nr albumu" sortKey="album" />
-                <SortHeader label="Login" sortKey="login" />
-                <SortHeader label="Rok/semestr" sortKey="rokSemestr" />
-                <SortHeader label="Tryb" sortKey="tryb" />
-                <SortHeader label="Specjalność" sortKey="specjalnosc" />
-                <SortHeader label="Grupa" sortKey="groupLabel" />
+                <SortHeader label="Nr albumu" sortKey="album" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Login" sortKey="login" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Rok/semestr" sortKey="rokSemestr" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Tryb" sortKey="tryb" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Specjalność" sortKey="specjalnosc" sortConfig={sortConfig} onSort={requestSort} />
+                <SortHeader label="Grupa" sortKey="groupLabel" sortConfig={sortConfig} onSort={requestSort} />
                 <th>Akcje</th>
               </tr>
             </thead>
@@ -314,4 +280,3 @@ export default function StudentList({ style, user, students = [], onAdd, onEdit,
     </div>
   )
 }
-
