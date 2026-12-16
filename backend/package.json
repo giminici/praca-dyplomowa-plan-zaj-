@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node index.js",
     "migrate": "node run-migrations.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "lint": "eslint .",
+    "test": "node --test --test-concurrency=1 tests/*.test.js tests/*.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 tests/integration-workflow.test.js"
   },
   "keywords": [],
   "author": "",
