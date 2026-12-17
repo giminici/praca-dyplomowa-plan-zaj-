@@ -10,6 +10,7 @@ export default defineConfig([
     'node_modules',
     'backend',
     'frontend-html',
+    'public/sw.js',
     'scheduler.js',
     'tmp_*',
   ]),

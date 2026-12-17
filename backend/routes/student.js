@@ -172,19 +172,19 @@ router.put('/student/:id', async (req, res) => {
       currentUserRole = 'student';
     }
 
+    const hashedPassword = password ? await bcrypt.hash(password, 10) : null;
+
     if (currentUserRole && currentUserRole !== 'student') {
       if (login || password) {
         const userRes = await pool.query(
           'INSERT INTO uzytkownicy (rola, login, haslo) VALUES($1,$2,$3) RETURNING id',
-          ['student', login || null, password || null]
+          ['student', login || null, hashedPassword]
         );
         validUzytkownicyIdUpd = userRes.rows[0]?.id || null;
       } else {
         return res.status(400).json({ error: 'Obecne konto powiązane ze studentem nie jest kontem studenta. Podaj nowy login lub uzytkownicy_id.' });
       }
     }
-
-    const hashedPassword = password ? await bcrypt.hash(password, 10) : null;
 
     if (!validUzytkownicyIdUpd && login) {
       const userRes = await pool.query(

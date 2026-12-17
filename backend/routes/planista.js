@@ -4,6 +4,12 @@ const pool = require('../db');
 const scheduler = require('../common/scheduler');
 const { getGenerationProgress, updateGenerationProgress } = require('../common/generation-progress');
 const { isValidDateOnly } = require('../common/api-contracts');
+const { getOptimizationProfiles } = require('../common/optimization-profiles');
+const { notifyPlanGenerated } = require('../common/integration-webhook');
+
+router.get('/planista/profiles', (req, res) => {
+  res.json({ profiles: getOptimizationProfiles() });
+});
 
 const formatSessionDate = (value) => {
   if (!(value instanceof Date)) return String(value).slice(0, 10);
@@ -114,9 +120,12 @@ router.post('/planista/generate', async (req, res) => {
     const optimization = Object.values(results).find((result) => result.stats?.optimization)?.stats.optimization;
     const generationBreakdownMs = Object.values(results).find((result) => result.stats?.generationBreakdownMs)?.stats.generationBreakdownMs || null;
 
+    notifyPlanGenerated({ metadata: results.metadata || {}, variants: results }).catch(() => {});
+
     if (progressId) updateGenerationProgress(progressId, { status: 'completed', stage: 'completed' });
     res.json({
       results,
+      planId: results.planId ?? results.metadata?.planId ?? null,
       metadata: results.metadata,
       statistics: {
         generationTimeMs,

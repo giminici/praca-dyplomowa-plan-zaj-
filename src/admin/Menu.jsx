@@ -24,6 +24,7 @@ import AdminReports from './AdminReports.jsx';
 import AdminSystemSettings from './AdminSystemSettings.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import DirectorScheduleReview from './DirectorScheduleReview.jsx';
+import ScenarioCompare from '../planist/ScenarioCompare.jsx';
 import { getSafePreviewFields, validateImportPayload } from './importPreview.mjs';
 import { apiFetch } from '../api';
 import * as XLSX from 'xlsx';
@@ -947,7 +948,7 @@ function AdminMenu({ user, onLogout }) {
     filter: `contrast(${contrast}%)`,
   }
 
-  const isWideView = ['students', 'lecturers', 'subjects', 'classes', 'rooms', 'groups', 'plans', 'reports'].includes(activeView);
+  const isWideView = ['students', 'lecturers', 'subjects', 'classes', 'rooms', 'groups', 'plans', 'reports', 'scenarios'].includes(activeView);
 
   const contentContainerStyle = isWideView
     ? { maxWidth: '100%' }
@@ -1674,6 +1675,7 @@ function AdminMenu({ user, onLogout }) {
       deanGroups: 'groups',
       groupDetails: 'groups',
       reports: 'reports',
+      scenarios: 'reports',
     };
     const requiredPermission = viewPermissionMap[activeView];
     if (activeView === 'settings' && !isMainAdministrator) {
@@ -1695,6 +1697,7 @@ function AdminMenu({ user, onLogout }) {
       );
     }
     if (activeView === 'plans') return <BrowsePlans onBack={() => setActiveView(null)} />
+    if (activeView === 'scenarios') return <ScenarioCompare onBack={() => setActiveView(null)} />
     if (activeView === 'directorPlans') {
       if (!isDirector && !isMainAdministrator) {
         return (

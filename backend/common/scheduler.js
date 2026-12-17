@@ -12,6 +12,7 @@ const {
   calculateBadGaps, // Dodano import calculateBadGaps
   shuffleArray,
 } = require('./utils');
+const { resolveOptimizationProfile } = require('./optimization-profiles');
 const { calculateSoftConstraintStats } = require('./soft-constraint-stats');
 const { normalizePlanSpecialization } = require('./manual-plan-specialization');
 const { getCurrentPlanSelections } = require('./current-plan-selections');
@@ -2959,18 +2960,43 @@ async function generateAndSavePlan(options, pool, onProgress) {
       selectedRoomIds = [],
       selectedSemesters: incomingSemesters = [],
       lecturerPreferences = {},
-      windowPreference = 50,
-      latePreference = 50,
+      windowPreference,
+      latePreference,
       preferredTimeStart,
       preferredTimeEnd,
-      spreadPreference = 50,
+      spreadPreference,
       studyMode = 'STAC',
       algorithm = 'cp-sat',
       randomize,
       maxHour,
+      optimizationProfile,
+      scenarioName,
+      scenarioDescription,
+      parentPlanId,
       opis,
       wygenerowany_przez,
     } = options || {};
+
+    const resolvedProfile = resolveOptimizationProfile(optimizationProfile, {
+      windowPreference,
+      latePreference,
+      spreadPreference,
+      maxHour,
+      maxTimeSeconds: options?.maxTimeSeconds,
+    });
+    const effectiveWindowPreference = resolvedProfile.windowPreference;
+    const effectiveLatePreference = resolvedProfile.latePreference;
+    const effectiveSpreadPreference = resolvedProfile.spreadPreference;
+    const effectiveMaxHour = resolvedProfile.maxHour;
+    const normalizedScenarioName = typeof scenarioName === 'string' && scenarioName.trim()
+      ? scenarioName.trim().slice(0, 150)
+      : null;
+    const normalizedScenarioDescription = typeof scenarioDescription === 'string' && scenarioDescription.trim()
+      ? scenarioDescription.trim()
+      : null;
+    const safeParentPlanId = Number.isInteger(Number(parentPlanId)) && Number(parentPlanId) > 0
+      ? Number(parentPlanId)
+      : null;
 
     const rawTimeStart = String(preferredTimeStart || '').trim();
     const rawTimeEnd = String(preferredTimeEnd || '').trim();
@@ -3041,7 +3067,7 @@ async function generateAndSavePlan(options, pool, onProgress) {
       : studyMode;
 
     const startMinutes = 8 * 60;
-    const endMinutes = (maxHour ? Number(maxHour) : 22) * 60;
+    const endMinutes = effectiveMaxHour * 60;
     const allowedSlotsByDay = {};
 
     for (const day of allowedDays) {
@@ -3052,11 +3078,31 @@ async function generateAndSavePlan(options, pool, onProgress) {
     client = await pool.connect();
     await client.query('BEGIN');
 
+    const scenarioMetadata = {
+      optimizationProfileLabel: resolvedProfile.label,
+      weights: {
+        windowPreference: effectiveWindowPreference,
+        latePreference: effectiveLatePreference,
+        spreadPreference: effectiveSpreadPreference,
+      },
+      maxHour: effectiveMaxHour,
+    };
     const planResult = await client.query(
-      `INSERT INTO plan (data_utworzenia, opis, wygenerowany_przez, selected_semesters, study_mode)
-       VALUES (CURRENT_TIMESTAMP, $1, $2, $3, $4)
+      `INSERT INTO plan (data_utworzenia, opis, wygenerowany_przez, selected_semesters, study_mode,
+                         optimization_profile, scenario_name, scenario_description, scenario_metadata, parent_plan_id)
+       VALUES (CURRENT_TIMESTAMP, $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
        RETURNING id_plan, data_utworzenia`,
-      [opis || 'Plan wygenerowany przez planistę', wygenerowany_przez || null, JSON.stringify(selectedSemesters || []), normalizeStudyMode(studyMode)]
+      [
+        opis || normalizedScenarioName || 'Plan wygenerowany przez planistę',
+        wygenerowany_przez || null,
+        JSON.stringify(selectedSemesters || []),
+        normalizeStudyMode(studyMode),
+        resolvedProfile.id,
+        normalizedScenarioName,
+        normalizedScenarioDescription,
+        JSON.stringify(scenarioMetadata),
+        safeParentPlanId,
+      ]
     );
     const planId = planResult.rows[0].id_plan;
 
@@ -3284,13 +3330,14 @@ async function generateAndSavePlan(options, pool, onProgress) {
 
     const generationPreferences = {
       preferredLecturerDays: preferredDays,
-      windowPreference: normalizePreferenceWeight(windowPreference),
-      latePreference: normalizePreferenceWeight(latePreference),
+      windowPreference: effectiveWindowPreference,
+      latePreference: effectiveLatePreference,
       preferredTimeRange,
       ...(rawMaxWindowMinutes !== undefined
         ? { maxWindowMinutes: parsedMaxWindowMinutes }
         : {}),
-      spreadPreference: normalizePreferenceWeight(spreadPreference),
+      spreadPreference: effectiveSpreadPreference,
+      morningPenalty: resolvedProfile.morningPenalty,
       lecturerPreferences: { ...lecturerPreferencesFromDb, ...(lecturerPreferences || {}) },
       timeAndDayToSlotId,
       availabilityByLecturerId,
@@ -3298,7 +3345,8 @@ async function generateAndSavePlan(options, pool, onProgress) {
       studyMode,
       selectedSemesters: [...new Set((Array.isArray(selectedSemesters) ? selectedSemesters : []).map((item) => String(item || '').trim()).filter(Boolean))],
       algorithm,
-      maxTimeSeconds: Math.min(Math.max(Number(options?.maxTimeSeconds) || 50, 1), 50),
+      optimizationProfile: resolvedProfile.id,
+      maxTimeSeconds: resolvedProfile.maxTimeSeconds,
     };
 
     const solverStartedAt = process.hrtime.bigint();
@@ -3390,16 +3438,27 @@ async function generateAndSavePlan(options, pool, onProgress) {
     const aggregatedStats = {}; // Aggregation logic can be added here if needed in the future.
 
     await removeOverriddenManualVariants(client, allResults);
-    await client.query('INSERT INTO raport (plan_id_fk, zawartosc) VALUES ($1, $2)', [planId, JSON.stringify({ results: allResults, unscheduled: bigUnscheduledItems, stats: aggregatedStats })]);
+    await client.query('INSERT INTO raport (plan_id_fk, zawartosc) VALUES ($1, $2)', [planId, JSON.stringify({ results: allResults, unscheduled: bigUnscheduledItems, stats: aggregatedStats, scenario: { name: normalizedScenarioName, description: normalizedScenarioDescription, optimizationProfile: resolvedProfile.id } })]);
     await client.query('COMMIT');
     reportProgress('completed', { scheduledCount: dedupedPlan.length, unscheduledCount: bigUnscheduledItems.length });
-    Object.defineProperty(allResults, 'metadata', {
-      value: {
-        id_plan: planId,
-        opis: opis || 'Plan wygenerowany przez planistę',
-        data_utworzenia: planResult.rows[0].data_utworzenia,
+    Object.defineProperties(allResults, {
+      planId: { value: planId, enumerable: false, configurable: true },
+      metadata: {
+        value: {
+          id_plan: planId,
+          planId,
+          opis: opis || normalizedScenarioName || 'Plan wygenerowany przez planistę',
+          data_utworzenia: planResult.rows[0].data_utworzenia,
+          scenarioName: normalizedScenarioName,
+          scenarioDescription: normalizedScenarioDescription,
+          optimizationProfile: resolvedProfile.id,
+          optimizationProfileLabel: resolvedProfile.label,
+          studyMode: normalizeStudyMode(studyMode),
+          selectedSemesters: selectedSemesters || [],
+        },
+        enumerable: false,
+        configurable: true,
       },
-      enumerable: false,
     });
     return allResults;
   } catch (error) {

@@ -1,18 +1,69 @@
-# React + Vite
+# System planowania zajęć
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplikacja React + Vite z backendem Express/PostgreSQL do planowania i przeglądania planów zajęć.
 
-Currently, two official plugins are available:
+## Uruchomienie i testy
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm --prefix backend install
+npm run dev
+npm --prefix backend start
+```
 
-## React Compiler
+Inicjalizacja nowej, pustej bazy danych:
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+```bash
+createdb -U <użytkownik> <baza>
+psql -U <użytkownik> -d <baza> -v ON_ERROR_STOP=1 -f schema.sql
+```
 
-Note: This will impact Vite dev & build performances.
+Plik `schema.sql` zawiera kompletny, aktualny schemat (tabele, ograniczenia, indeksy, funkcje, triggery oraz dane słownikowe). Do aktualizacji istniejących baz służą migracje (`npm --prefix backend run migrate`); backend automatycznie wykonuje też wybrane migracje przy starcie.
 
-## Expanding the ESLint configuration
+```bash
+npm test
+npm run lint
+npm run lint:backend
+npm run build
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Testy integracyjne backendu wymagają skonfigurowanej bazy PostgreSQL (`backend/.env`) i można je uruchomić przez `npm run test:integration`.
+
+## Profile optymalizacji i scenariusze
+
+Migracja `add_optimization_profiles_and_scenarios.sql` dodaje do tabeli `plan` kolumny profili optymalizacji, nazw i opisów scenariuszy oraz metadanych; backend uruchamia ją również automatycznie przy starcie. W nowej bazie utworzonej z `schema.sql` te kolumny są już zawarte.
+
+- `GET /api/planista/profiles` – lista dostępnych profili optymalizacji (m.in. zbalansowany, zwarty, wczesny, rozłożony, przyjazny wykładowcom).
+- `POST /api/planista/generate` – generowanie planu z polami `optimizationProfile`, `scenarioName`, `scenarioDescription`; odpowiedź zawiera `planId` i `metadata`.
+- `GET /api/plan/scenarios` – lista zapisanych scenariuszy z podsumowaniem.
+- `GET /api/plan/scenarios/compare?ids=1,2` – porównanie dwóch scenariuszy (dodane, usunięte, przeniesione zajęcia, zmiany sal).
+- `GET /api/plan/scenarios/:id` – szczegóły scenariusza wraz z raportem.
+- `PUT /api/plan/scenarios/:id` – edycja nazwy i opisu scenariusza.
+- `GET /api/plan/export/:id/csv` oraz `GET /api/plan/export/:id/ics` – eksport planu do CSV i kalendarza.
+
+Profil dostarcza wagi kryteriów miękkich (`windowPreference`, `latePreference`, `spreadPreference`, `morningPenalty`), `maxHour` oraz `maxTimeSeconds`. Jawne wartości przekazane w żądaniu nadpisują wartości z profilu.
+
+## Integracje zewnętrzne
+
+- `GET /api/integrations/status` – publiczny status dostępnych integracji.
+- `GET /api/integrations/plans/:id/export?format=csv|ics` – eksport planu przez API (nagłówek `X-Integration-Key`).
+- `POST /api/integrations/plans/import` – import scenariusza z raportem JSON (nagłówek `X-Integration-Key`).
+
+Endpointy `/api/integrations/plans/*` wymagają ustawienia `INTEGRATION_API_KEY`; brak klucza zwraca `503`.
+
+Opcjonalne zmienne środowiskowe backendu:
+
+- `INTEGRATION_API_KEY` – klucz dla endpointów integracyjnych.
+- `PLAN_WEBHOOK_URL` i opcjonalnie `PLAN_WEBHOOK_KEY` – powiadomienie webhook po wygenerowaniu planu (`POST` z podsumowaniem zdarzenia `plan.generated`).
+- `CORS_ORIGIN` – lista dozwolonych originów oddzielonych przecinkami; `CORS_ALLOW_ALL=true` wyłącza restrykcje (nie zalecane na produkcji).
+- `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES`, `LOGIN_BLOCK_MINUTES` – konfiguracja limitu nieudanych prób logowania (`429` z nagłówkiem `Retry-After`).
+- `JSON_BODY_LIMIT` – limit rozmiaru żądania JSON (domyślnie `1mb`; przywracanie kopii JSON ma podwyższony limit `100mb`).
+- `TRUST_PROXY=true` – włączenie zaufania do nagłówków proxy (np. HTTPS/HSTS za reverse proxy).
+
+## PWA
+
+Aplikacja zawiera manifest (`public/manifest.webmanifest`), ikony (`public/icons/*`) i service worker (`public/sw.js`) rejestrowany w trybie produkcyjnym z uwzględnieniem `base` Vite. Service worker cache'uje statyczne zasoby aplikacji i zwraca czytelny błąd offline dla żądań API. Użytkownik może zainstalować aplikację z poziomu przeglądarki; komponent `PwaInstallPrompt` pokazuje zachętę lub informację o braku połączenia.
+
+## Bezpieczeństwo
+
+Backend ustawia nagłówki bezpieczeństwa, restrykcyjny CORS, limit rozmiaru JSON, ogranicza liczbę prób logowania oraz używa porównania hasła bcrypt (z zastępczym hashem przy nieistniejącym koncie dla stałego czasu odpowiedzi).

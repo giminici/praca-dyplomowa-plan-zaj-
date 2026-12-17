@@ -8,9 +8,15 @@ const {
   getSessionToken,
   isTabSessionRequest,
 } = require('../common/session-token');
+const { createLoginRateLimiter, isBcryptHash } = require('../middleware/security');
 
 const sessionCookieMaxAgeSeconds = 7 * 24 * 60 * 60;
 const defaultSessionTimeoutMinutes = 60;
+const loginRateLimiter = createLoginRateLimiter();
+// Stały hash używany przy nieistniejącym koncie lub starym haśle jawnym, aby
+// ograniczyć wyciek informacji o koncie na podstawie czasu odpowiedzi.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('dummy-password-for-timing', 10);
+const getLoginRateLimitKey = (req, username) => `${req.ip || req.socket?.remoteAddress || 'unknown'}|${String(username || '').toLowerCase().trim()}`;
 
 const respondToSessionStorageError = (res, err) => {
   if (err.code !== '42P01') return false;
@@ -114,7 +120,7 @@ router.post('/auth/login', async (req, res) => {
       password: rawPassword,
       login: rawLogin,
       haslo: rawHaslo,
-    } = req.body;
+    } = req.body || {};
 
     const username = rawUsername || rawLogin;
     const password = rawPassword || rawHaslo;
@@ -122,8 +128,18 @@ router.post('/auth/login', async (req, res) => {
     if (!username || !password) {
       return res.status(400).json({ message: 'Wszystkie pola są wymagane' });
     }
+    if (typeof username !== 'string' || typeof password !== 'string' || username.length > 150 || password.length > 500) {
+      return res.status(400).json({ message: 'Nieprawidłowy format danych logowania' });
+    }
     if (isTabSessionRequest(req) && !getSessionCookieName(req)) {
       return res.status(400).json({ message: 'Nieprawidłowy identyfikator okna przeglądarki.' });
+    }
+
+    const rateLimitKey = getLoginRateLimitKey(req, username);
+    const limitState = loginRateLimiter.check(rateLimitKey);
+    if (limitState.blocked) {
+      res.setHeader('Retry-After', String(limitState.retryAfterSeconds));
+      return res.status(429).json({ message: 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później.' });
     }
 
     const query = `SELECT u.id, u.id AS uzytkownicy_id, u.rola, u.login, u.haslo, w.idwykladowca, s.idstudent, s.nr_albumu,
@@ -137,20 +153,37 @@ router.post('/auth/login', async (req, res) => {
     const result = await pool.query(query, [username]);
 
     if (result.rows.length === 0) {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+      const failureState = loginRateLimiter.recordFailure(rateLimitKey);
+      if (failureState.blocked) {
+        res.setHeader('Retry-After', String(failureState.retryAfterSeconds));
+        return res.status(429).json({ message: 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później.' });
+      }
       return res.status(401).json({ message: 'Nieprawidłowy login lub hasło' });
     }
 
     const userRecord = result.rows[0];
-    const storedPassword = userRecord.haslo
-    const isHashedPassword = typeof storedPassword === 'string' && /^\$2[abxy]\$/.test(storedPassword)
+    const storedPassword = userRecord.haslo;
+    const isHashedPassword = isBcryptHash(storedPassword);
 
-    const passwordMatch = isHashedPassword
-      ? await bcrypt.compare(password, storedPassword)
-      : password === storedPassword
+    let passwordMatch = false;
+    if (isHashedPassword) {
+      passwordMatch = await bcrypt.compare(password, storedPassword);
+    } else {
+      await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+      passwordMatch = typeof storedPassword === 'string' && storedPassword !== '' && password === storedPassword;
+    }
 
     if (!passwordMatch) {
+      const failureState = loginRateLimiter.recordFailure(rateLimitKey);
+      if (failureState.blocked) {
+        res.setHeader('Retry-After', String(failureState.retryAfterSeconds));
+        return res.status(429).json({ message: 'Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później.' });
+      }
       return res.status(401).json({ message: 'Nieprawidłowy login lub hasło' });
     }
+
+    loginRateLimiter.reset(rateLimitKey);
 
     if (!isHashedPassword && typeof storedPassword === 'string' && storedPassword !== '') {
       try {
@@ -305,3 +338,4 @@ router.post('/auth/session/release', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.loginRateLimiter = loginRateLimiter;

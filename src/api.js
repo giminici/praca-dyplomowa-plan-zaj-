@@ -1,4 +1,7 @@
-const API_URL = '/api';
+export const API_URL = '/api';
+export function getApiUrl(endpoint) {
+  return `${API_URL}${endpoint}`;
+}
 const tabIdStorageKey = 'planner_tab_id';
 
 const getTabSessionStorage = () => {
@@ -38,7 +41,7 @@ export async function apiFetch(endpoint, options = {}) {
   const tabId = getTabId(tabSessionStorage);
 
   try {
-    const response = await fetch(`${API_URL}${endpoint}`, {
+    const response = await fetch(getApiUrl(endpoint), {
       ...fetchOptions,
       headers: {
         'Content-Type': 'application/json',

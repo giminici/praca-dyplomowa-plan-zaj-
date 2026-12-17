@@ -133,6 +133,7 @@ export default function AdminDashboard({
           {isMainAdministrator && <button type="button" onClick={() => onNavigate('settings')}>Ustawienia systemu i kopie zapasowe</button>}
           {permissions.includes('users') && <button type="button" onClick={() => onNavigate('users')}>Zarządzaj kontami</button>}
           {permissions.includes('reports') && <button type="button" onClick={() => onNavigate('reports')}>Raporty i eksport</button>}
+          {permissions.includes('reports') && <button type="button" onClick={() => onNavigate('scenarios')}>Scenariusze i porównanie planów</button>}
           <button type="button" className="logout-button" onClick={onLogout}>Wyloguj</button>
         </div>
       </section>

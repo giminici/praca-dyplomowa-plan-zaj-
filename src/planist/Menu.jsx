@@ -3,6 +3,7 @@ import '../App.css'
 import Generator from './generator.jsx'
 import ViewPlan from './view_plan.jsx'
 import GroupCompositionViewer from './GroupCompositionViewer.jsx'
+import ScenarioCompare from './ScenarioCompare.jsx'
 import WeekendSessions from './WeekendSessions.jsx'
 import LecturerAvailability from './LecturerAvailability.jsx'
 import PlanGeneration from './PlanGeneration.jsx'
@@ -504,6 +505,10 @@ function Menu({ user, onLogout }) {
     };
   }, [user]);
 
+    if (activeView === 'scenarios') {
+        return <ScenarioCompare onBack={() => setActiveView(null)} />;
+    }
+
     if (activeView === 'generator') {
         return <Generator user={user} onGenerate={handlePlanGenerated} slots={slots} />;
     }
@@ -819,6 +824,9 @@ function Menu({ user, onLogout }) {
         )}
         <button type="button" onClick={() => openGroupComposition()} title="Wyświetl składy grup dla semestru">
           Składy grup
+        </button>
+        <button type="button" onClick={() => setActiveView('scenarios')} title="Porównuj scenariusze i eksportuj plany">
+          Scenariusze planów
         </button>
         <button type="button" onClick={handleLogout}>
           Wyloguj się

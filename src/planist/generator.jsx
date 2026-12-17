@@ -283,6 +283,10 @@ export default function Generator({ onGenerate }) {
   const [preferredTimeEnd, setPreferredTimeEnd] = useState('')
   const [preferredTimeEnabled, setPreferredTimeEnabled] = useState(false)
   const [maxHour, setMaxHour] = useState(21)
+  const [optimizationProfiles, setOptimizationProfiles] = useState([])
+  const [selectedProfile, setSelectedProfile] = useState('balanced')
+  const [scenarioName, setScenarioName] = useState('')
+  const [scenarioDescription, setScenarioDescription] = useState('')
   const [preferredLecturerDays, setPreferredLecturerDays] = useState([])
   const [generatorMessage, setGeneratorMessage] = useState('')
   const [generatorError, setGeneratorError] = useState('')
@@ -327,6 +331,15 @@ export default function Generator({ onGenerate }) {
         setLecturerOptions(options.lecturerOptions || []);
         setRoomOptions(options.roomOptions || []);
         setSubjectOptions(options.subjectOptions || []);
+
+        try {
+          const profilesResponse = await apiFetch('/planista/profiles');
+          if (Array.isArray(profilesResponse?.profiles)) {
+            setOptimizationProfiles(profilesResponse.profiles);
+          }
+        } catch (profileError) {
+          console.error('Nie udało się pobrać profili optymalizacji:', profileError);
+        }
       } catch (err) {
         console.error('Error fetching generator options:', err);
         setGeneratorError(`Nie udało się pobrać danych wykładowców, przedmiotów i zajęć. Szczegóły: ${err.message}`);
@@ -664,6 +677,14 @@ export default function Generator({ onGenerate }) {
   };
 
 
+  const handleOptimizationProfileChange = (profileId) => {
+    setSelectedProfile(profileId);
+    const profile = optimizationProfiles.find((item) => item.id === profileId);
+    if (profile?.maxHour) {
+      setMaxHour(profile.maxHour);
+    }
+  };
+
   const handleGenerate = async () => {
     console.log('slots before generate:', slots);
     setLoading(true)
@@ -727,12 +748,12 @@ export default function Generator({ onGenerate }) {
           randomize: true,
           progressId,
 
-          windowPreference: 50,
-          latePreference: 0,
           ...(windowLimitEnabled ? { maxWindowMinutes } : {}),
           preferredTimeStart: preferredTimeEnabled ? preferredTimeStart : '',
           preferredTimeEnd: preferredTimeEnabled ? preferredTimeEnd : '',
-          spreadPreference: 50,
+          optimizationProfile: selectedProfile,
+          scenarioName: scenarioName.trim() || undefined,
+          scenarioDescription: scenarioDescription.trim() || undefined,
           maxHour,
           lecturerPreferences: allLecturerPrefs,
           studyMode,
@@ -872,10 +893,11 @@ export default function Generator({ onGenerate }) {
         specializationLabel: normalizedSpecValue || null,
       });
 
+      const scenarioSuffix = scenarioName.trim() ? ` Zapisano scenariusz „${scenarioName.trim()}”.` : '';
       setGeneratorMessage(
-        skippedCount > 0
+        (skippedCount > 0
           ? `Wygenerowano plan częściowy. Nie udało się zaplanować ${skippedCount} zajęć.`
-          : 'Plan został wygenerowany pomyślnie.'
+          : 'Plan został wygenerowany pomyślnie.') + scenarioSuffix
       )
     } catch (err) {
       console.error(err)
@@ -1119,6 +1141,54 @@ export default function Generator({ onGenerate }) {
                 </label>
               ))}
             </div>
+          </section>
+
+          <section className="generator-settings-section">
+            <div className="generator-settings-heading">
+              <h2>Profil optymalizacji i scenariusz</h2>
+              <p>Profil automatycznie dobiera wagi kryteriów miękkich. Możesz też nadać nazwę i opis wariantowi planu.</p>
+            </div>
+            <div className="form-row">
+              <label>
+                Profil optymalizacji
+                <select
+                  value={selectedProfile}
+                  onChange={(e) => handleOptimizationProfileChange(e.target.value)}
+                >
+                  {(optimizationProfiles.length > 0
+                    ? optimizationProfiles
+                    : [{ id: 'balanced', label: 'Zbalansowany', description: '' }]
+                  ).map((profile) => (
+                    <option key={profile.id} value={profile.id}>{profile.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Nazwa scenariusza (opcjonalnie)
+                <input
+                  type="text"
+                  value={scenarioName}
+                  maxLength={150}
+                  placeholder="np. Wariant A - semestr zimowy"
+                  onChange={(e) => setScenarioName(e.target.value)}
+                />
+              </label>
+            </div>
+            {(() => {
+              const profile = optimizationProfiles.find((item) => item.id === selectedProfile);
+              return profile?.description ? (
+                <p style={{ color: '#555', fontSize: '0.95rem' }}>{profile.description}</p>
+              ) : null;
+            })()}
+            <label>
+              Opis scenariusza (opcjonalnie)
+              <input
+                type="text"
+                value={scenarioDescription}
+                placeholder="Krótki opis założeń wariantu"
+                onChange={(e) => setScenarioDescription(e.target.value)}
+              />
+            </label>
           </section>
 
           <section className="generator-preference-panel generator-optimization-panel">

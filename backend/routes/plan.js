@@ -33,6 +33,9 @@ const {
   normalizeAvailabilitySpecialization,
 } = require('../common/api-contracts');
 const { buildPlanIcs } = require('../common/plan-ics');
+const { summarizeReport, compareReports } = require('../common/scenario-compare');
+const { buildPlanCsv, buildPlanIcs: buildDatabasePlanIcs } = require('../common/plan-export');
+const { notifyPlanGenerated } = require('../common/integration-webhook');
 const {
   getOpenSlotSuggestions,
   hasDeclaredAvailability,
@@ -953,6 +956,166 @@ router.get('/list', async (req, res) => {
   } catch (err) {
     console.error('Błąd pobierania listy planów:', err);
     res.status(500).json({ error: 'Błąd serwera podczas pobierania listy planów' });
+  }
+});
+
+const parseStoredScenarioReport = (value) => {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
+const mapScenarioRow = (row, { includeSummary = true } = {}) => {
+  const report = parseStoredScenarioReport(row.zawartosc);
+  const summary = includeSummary ? summarizeReport(report) : undefined;
+  let metadata = row.scenario_metadata;
+  if (typeof metadata === 'string') {
+    try {
+      metadata = JSON.parse(metadata);
+    } catch {
+      metadata = null;
+    }
+  }
+  return {
+    id: row.id_plan,
+    planId: row.id_plan,
+    scenarioName: row.scenario_name || row.opis || `Plan #${row.id_plan}`,
+    description: row.scenario_description || report?.scenario?.description || null,
+    optimizationProfile: row.optimization_profile || report?.scenario?.optimizationProfile || 'balanced',
+    optimizationProfileLabel: metadata?.optimizationProfileLabel || null,
+    studyMode: row.study_mode || null,
+    selectedSemesters: Array.isArray(row.selected_semesters) ? row.selected_semesters : [],
+    createdAt: row.data_utworzenia,
+    ...(includeSummary ? { summary } : {}),
+  };
+};
+
+const SCENARIO_SELECT = `
+  SELECT p.id_plan, p.data_utworzenia, p.opis, p.study_mode, p.selected_semesters,
+         p.scenario_name, p.scenario_description, p.optimization_profile, p.scenario_metadata,
+         r.zawartosc
+  FROM plan p
+  JOIN raport r ON p.id_plan = r.plan_id_fk
+`;
+
+router.get('/scenarios', async (req, res) => {
+  try {
+    const result = await pool.query(`${SCENARIO_SELECT} ORDER BY p.data_utworzenia DESC, p.id_plan DESC`);
+    res.json(result.rows.map((row) => mapScenarioRow(row)));
+  } catch (err) {
+    console.error('Błąd pobierania scenariuszy planów:', err);
+    res.status(500).json({ error: 'Błąd serwera podczas pobierania scenariuszy planów' });
+  }
+});
+
+router.get('/scenarios/compare', async (req, res) => {
+  try {
+    let rawIds = [];
+    if (typeof req.query.ids === 'string' && req.query.ids.trim()) {
+      rawIds = req.query.ids.split(',');
+    } else if (req.query.base != null && req.query.target != null) {
+      rawIds = [req.query.base, req.query.target];
+    }
+    const uniqueIds = [...new Set(rawIds
+      .map((value) => parseInt(String(value).trim(), 10))
+      .filter((value) => Number.isInteger(value) && value > 0))];
+
+    if (uniqueIds.length !== 2) {
+      return res.status(400).json({ error: 'Podaj dokładnie dwa różne identyfikatory planów do porównania' });
+    }
+
+    const result = await pool.query(`${SCENARIO_SELECT} WHERE p.id_plan = ANY($1::int[])`, [uniqueIds]);
+    const rowsById = new Map(result.rows.map((row) => [Number(row.id_plan), row]));
+    const baseRow = rowsById.get(uniqueIds[0]);
+    const targetRow = rowsById.get(uniqueIds[1]);
+    if (!baseRow || !targetRow) {
+      return res.status(404).json({ error: 'Nie znaleziono jednego z wybranych planów' });
+    }
+
+    const comparison = compareReports(parseStoredScenarioReport(baseRow.zawartosc), parseStoredScenarioReport(targetRow.zawartosc));
+    return res.json({
+      base: mapScenarioRow(baseRow, { includeSummary: false }),
+      target: mapScenarioRow(targetRow, { includeSummary: false }),
+      comparison,
+    });
+  } catch (err) {
+    console.error('Błąd porównywania scenariuszy planów:', err);
+    return res.status(500).json({ error: 'Błąd serwera podczas porównywania scenariuszy planów' });
+  }
+});
+
+router.get('/scenarios/:id', async (req, res) => {
+  try {
+    const planId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(planId) || planId <= 0) {
+      return res.status(400).json({ error: 'Nieprawidłowy ID scenariusza' });
+    }
+    const result = await pool.query(`${SCENARIO_SELECT} WHERE p.id_plan = $1 LIMIT 1`, [planId]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Nie znaleziono scenariusza planu' });
+    }
+    const row = result.rows[0];
+    return res.json({
+      ...mapScenarioRow(row),
+      report: parseStoredScenarioReport(row.zawartosc),
+    });
+  } catch (err) {
+    console.error('Błąd pobierania scenariusza planu:', err);
+    return res.status(500).json({ error: 'Błąd serwera podczas pobierania scenariusza planu' });
+  }
+});
+
+router.put('/scenarios/:id', async (req, res) => {
+  try {
+    const planId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(planId) || planId <= 0) {
+      return res.status(400).json({ error: 'Nieprawidłowy ID scenariusza' });
+    }
+    const rawName = req.body?.scenarioName;
+    const rawDescription = req.body?.scenarioDescription;
+    if (rawName === undefined && rawDescription === undefined) {
+      return res.status(400).json({ error: 'Podaj nazwę lub opis scenariusza' });
+    }
+    const scenarioName = rawName === undefined
+      ? undefined
+      : (String(rawName || '').trim().slice(0, 150) || null);
+    const scenarioDescription = rawDescription === undefined
+      ? undefined
+      : (String(rawDescription || '').trim() || null);
+
+    const result = await pool.query(
+      `UPDATE plan
+       SET scenario_name = CASE WHEN $1::boolean THEN $2 ELSE scenario_name END,
+           scenario_description = CASE WHEN $3::boolean THEN $4 ELSE scenario_description END
+       WHERE id_plan = $5
+       RETURNING id_plan, scenario_name, scenario_description, data_utworzenia, opis, study_mode, selected_semesters, optimization_profile`,
+      [
+        scenarioName !== undefined,
+        scenarioName ?? null,
+        scenarioDescription !== undefined,
+        scenarioDescription ?? null,
+        planId,
+      ]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Nie znaleziono scenariusza planu' });
+    }
+    const row = result.rows[0];
+    return res.json({
+      id: row.id_plan,
+      planId: row.id_plan,
+      scenarioName: row.scenario_name || row.opis || `Plan #${row.id_plan}`,
+      description: row.scenario_description,
+      optimizationProfile: row.optimization_profile || 'balanced',
+      createdAt: row.data_utworzenia,
+    });
+  } catch (err) {
+    console.error('Błąd aktualizacji scenariusza planu:', err);
+    return res.status(500).json({ error: 'Błąd serwera podczas aktualizacji scenariusza planu' });
   }
 });
 
@@ -3454,6 +3617,8 @@ router.put('/:id/resize', async (req, res) => {
       }
     });
 
+    notifyPlanGenerated({ metadata: result.metadata || {}, variants: result }).catch(() => {});
+
     if (progressId) updateGenerationProgress(progressId, { status: 'completed', stage: 'completed' });
     res.json(result);
   } catch (error) {
@@ -4722,6 +4887,73 @@ router.get('/export/:id', async (req, res) => {
   } catch (err) {
     console.error('Błąd eksportu do Excela:', err);
     res.status(500).json({ error: 'Błąd eksportu do Excela' });
+  }
+});
+
+const fetchPlanExportRows = async (planId) => pool.query(
+  `SELECT
+     pz.plan_id,
+     pz.zajecia_id,
+     pz.day_of_week,
+     pz.start_time,
+     pz.end_time,
+     pr.nazwa AS przedmiot,
+     z.typ,
+     COALESCE(NULLIF(TRIM(CONCAT_WS(' ', w.imie, w.nazwisko)), ''), '') AS wykladowca,
+     s.nazwa AS sala,
+     s.budynek,
+     STRING_AGG(DISTINCT gd.nazwa, ', ') FILTER (WHERE gd.nazwa IS NOT NULL) AS grupa_nazwa
+   FROM plan_zajec pz
+   JOIN zajecia z ON pz.zajecia_id = z.idzajecia
+   JOIN przedmiot pr ON z.przedmiot_id = pr.idprzedmiotu
+   LEFT JOIN wykladowca w ON COALESCE(z.wykladowca_id, pr.wykladowca_id) = w.idwykladowca
+   LEFT JOIN sala s ON pz.sala_id = s.id_sala
+   LEFT JOIN zajecia_grupy zg ON z.idzajecia = zg.zajecia_id
+   LEFT JOIN grupy_dziekanskie gd ON zg.grupa_id = gd.id_grupy
+   WHERE pz.plan_id = $1
+   GROUP BY pz.plan_id, pz.zajecia_id, pz.day_of_week, pz.start_time, pz.end_time,
+            pr.nazwa, z.typ, w.imie, w.nazwisko, s.nazwa, s.budynek
+   ORDER BY pz.day_of_week, pz.start_time`,
+  [planId]
+);
+
+router.get('/export/:id/csv', async (req, res) => {
+  try {
+    const planId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(planId) || planId <= 0) {
+      return res.status(400).json({ error: 'Nieprawidłowy ID planu' });
+    }
+    const result = await fetchPlanExportRows(planId);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Plan o podanym ID nie istnieje lub jest pusty' });
+    }
+    const csv = buildPlanCsv(result.rows);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=plan_${planId}.csv`);
+    return res.send(csv);
+  } catch (err) {
+    console.error('Błąd eksportu planu do CSV:', err);
+    return res.status(500).json({ error: 'Błąd eksportu planu do CSV' });
+  }
+});
+
+router.get('/export/:id/ics', async (req, res) => {
+  try {
+    const planId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(planId) || planId <= 0) {
+      return res.status(400).json({ error: 'Nieprawidłowy ID planu' });
+    }
+    const result = await fetchPlanExportRows(planId);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Plan o podanym ID nie istnieje lub jest pusty' });
+    }
+    const ics = buildDatabasePlanIcs(result.rows, { calendarName: `Plan zajęć #${planId}` });
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename=plan_${planId}.ics`);
+    return res.send(ics);
+  } catch (err) {
+    console.error('Błąd eksportu planu do ICS:', err);
+    return res.status(500).json({ error: 'Błąd eksportu planu do ICS' });
   }
 });
 

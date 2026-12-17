@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcrypt');
 const pool = require('../db');
+const { hashPasswordIfNeeded } = require('../middleware/security');
 
 router.get('/wykladowca', async (req, res) =>{
     try {
@@ -85,6 +87,7 @@ router.post('/wykladowca', async (req, res) => {
         // Jeœli nie podano ID u¿ytkownika, ale podano login,
         // utwórz nowe konto u¿ytkownika.
         if (!userId && login) {
+            const hashedPassword = await hashPasswordIfNeeded(haslo, bcrypt);
             const userRes = await pool.query(
                 `INSERT INTO uzytkownicy (rola, login, haslo)
                  VALUES ($1, $2, $3)
@@ -92,7 +95,7 @@ router.post('/wykladowca', async (req, res) => {
                 [
                     rola || 'wykladowca',
                     login,
-                    haslo || null
+                    hashedPassword
                 ]
             );
 
@@ -180,17 +183,19 @@ router.post('/wykladowca', async (req, res) => {
         else {
             // Sub-scenario 2a: No user is linked, but credentials are provided to create one.
             if (!currentUserId && login) {
+                const hashedPassword = await hashPasswordIfNeeded(haslo, bcrypt);
                 const userRes = await pool.query(
                     'INSERT INTO uzytkownicy (rola, login, haslo) VALUES($1,$2,$3) RETURNING id',
-                    [rola || 'wykladowca', login, haslo || null]
+                    [rola || 'wykladowca', login, hashedPassword]
                 );
                 finalUserId = userRes.rows[0]?.id || null;
             }
             // Sub-scenario 2b: A user is already linked, and credentials are provided to update them.
             else if (currentUserId && (login || haslo)) {
+                const hashedPassword = haslo ? await hashPasswordIfNeeded(haslo, bcrypt) : null;
                 await pool.query(
                     'UPDATE uzytkownicy SET rola = COALESCE($1, rola), login = COALESCE($2, login), haslo = COALESCE($3, haslo) WHERE id = $4',
-                    [rola || null, login || null, haslo || null, currentUserId]
+                    [rola || null, login || null, hashedPassword, currentUserId]
                 );
             }
         }
